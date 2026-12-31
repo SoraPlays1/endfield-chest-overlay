@@ -28,6 +28,7 @@
 <label id="aul" hidden><input type="checkbox" id="au"><span>Keep this app up to date by itself</span></label>
 <h2>Keys in the game</h2>
 <p id="kn">Click a key to change it.</p><table id="keys"></table><div class="b"><button class="q" id="kb">Default keys</button></div>
+<h2>Credits</h2><p>Chest and Aurylene positions, puzzle answers and map pictures come from endfieldtools.dev, made by Trakan. If you like this app, please support that site.</p><div class="b"><button class="q" id="cr">Visit endfieldtools.dev</button></div>
 <script src="keys.js"></script><script src="icons.js"></script>
 <script>
 const $ = id => document.getElementById(id), set = (id, cls, t) => { $(id).className = 's ' + cls; $(id).querySelector('p').textContent = t; };
@@ -97,5 +98,5 @@ addEventListener('keydown', e => { if (!picking) return; e.preventDefault(); e.s
   const other = Object.keys(keys).find(a => a !== picking && keys[a] === k), name = picking; picking = null; keys = assign(keys, name, k); app.send('key', { action: name, key: k }); drawKeys();
   tell(`${label(k)}: ${ACTIONS[name][0].toLowerCase()}.` + (other ? ` "${ACTIONS[other][0]}" is now ${label(keys[other])}.` : '') + (gameUses(k) ? ' The game uses this key too, so both may happen.' : ''), gameUses(k)); }, true);
 $('kb').onclick = () => { picking = null; app.send('keys-back'); tell('The default keys are back.'); }; $('sh').onclick = () => app.send('show');
-$('fm').onclick = () => app.send('map'); $('mv').onclick = () => app.send('move', !moving); $('pb').onclick = () => app.send('place-back'); $('fo').onclick = () => app.send('open-folder'); $('ag').onchange = e => app.send('auto-gone', e.target.checked); $('au').onchange = e => app.send('auto-update', e.target.checked);
+$('fm').onclick = () => app.send('map'); $('cr').onclick = () => app.send('credit'); $('mv').onclick = () => app.send('move', !moving); $('pb').onclick = () => app.send('place-back'); $('fo').onclick = () => app.send('open-folder'); $('ag').onchange = e => app.send('auto-gone', e.target.checked); $('au').onchange = e => app.send('auto-update', e.target.checked);
 </script>

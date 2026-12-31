@@ -341,6 +341,7 @@ app.whenReady().then(async () => {
   ipcMain.on('page', (_e, name) => bring(name));
   ipcMain.on('website', (_e, what) => site.answer(what));
   ipcMain.on('open-folder', () => shell.openPath(progressDir));
+  ipcMain.on('credit', () => shell.openExternal('https://endfieldtools.dev/'));
   ipcMain.on('auto-update', (_e, on) => { settings.autoUpdate = !!on; save(); push(); if (on && updater) updater.look(); });
   ipcMain.on('update', () => { if (updater && updater.install(true)) app.quit(); else shell.openExternal(PAGE); });
 

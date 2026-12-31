@@ -2,7 +2,9 @@
 
 A mini-map that sits on top of Arknights: Endfield. It shows the chests and Aurylenes around you, and marks them as found when you get them.
 
-This is an unofficial fan project. It is not connected to GRYPHLINE, SKPORT or endfieldtools.dev.
+**All map data comes from [endfieldtools.dev](https://endfieldtools.dev/interactive-map/), made by Trakan:** the chest and Aurylene positions, the puzzle answers and the map pictures. This app would not exist without that site. If you like it, please visit and support them, for example on their [Discord](https://discord.gg/sB8wp3tZ4m).
+
+This is an unofficial fan project. It is not made by or connected to endfieldtools.dev, GRYPHLINE or SKPORT.
 
 | In the game | A puzzle solution |
 | --- | --- |
@@ -76,7 +78,7 @@ If the app sits in a folder where it may not write, such as Program Files, it te
 
 ## Credits
 
-- Chest and Aurylene positions, puzzle answers and map pictures come from [endfieldtools.dev](https://endfieldtools.dev/interactive-map/) by Trakan. Map pictures are loaded from there while you play. If you like this app, please support that site.
+- **Trakan and [endfieldtools.dev](https://endfieldtools.dev/interactive-map/)**: chest and Aurylene positions, puzzle answers and map pictures. The pictures are loaded from there while you play.
 - The live position comes from the [SKPORT map](https://game.skport.com/map/endfield).
 - Game assets © GRYPHLINE.
 
