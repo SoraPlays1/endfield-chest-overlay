@@ -3,6 +3,7 @@
 const fs = require('fs'), path = require('path'), crypto = require('crypto'), { execFileSync } = require('child_process');
 const root = path.join(__dirname, '..'), pkg = require('../package.json'), electron = path.join(root, 'node_modules/electron/dist'), name = pkg.productName, dist = path.join(root, 'dist'), out = path.join(dist, name), sys = path.join(process.env.SystemRoot, 'System32');
 const FILES = ['main.js', 'core.js', 'guide.js', 'solve.js', 'icons.js', 'keys.js', 'parts.js', 'locate.js', 'sync.js', 'website.js', 'check.js', 'preload.js', 'control.html', 'hud.html', 'full.html', 'capture.html', 'ocr.ps1', 'icon.ico', 'data/chests.json', 'data/aurylenes.json', 'data/solutions.json', 'data/areas.json', 'data/tiles.json'];
+if (!fs.existsSync(path.join(electron, 'electron.exe'))) execFileSync(process.execPath, [path.join(root, 'node_modules/electron/install.js')], { stdio: 'inherit' }); // a fresh copy fetches Electron only when it is first needed
 fs.rmSync(dist, { recursive: true, force: true }); fs.cpSync(electron, out, { recursive: true });
 fs.renameSync(path.join(out, 'electron.exe'), path.join(out, name + '.exe')); fs.rmSync(path.join(out, 'resources/default_app.asar'), { force: true });
 fs.renameSync(path.join(out, 'LICENSE'), path.join(out, 'LICENSE.electron.txt'));
