@@ -18,6 +18,7 @@ This is an unofficial fan project. It is not connected to GRYPHLINE, SKPORT or e
 - Shows puzzle solutions when they are known. If there is none, it says so.
 - Opens a full map over the game with one key.
 - Keeps your ticks the same as in your endfieldtools.dev account, if you sign in there.
+- Keeps itself up to date.
 
 ## Please read this first
 
@@ -67,7 +68,11 @@ You can change all of them in the app.
 
 Everything stays on your PC, in `%APPDATA%\Endfield Chest Overlay`: your progress, your sign-ins, and up to 200 small screenshots of the game from moments when something was marked. The app never sees your passwords, because you sign in on the sites' own pages. It sends nothing to the maker of this app. Do not share that folder, because it holds your sign-ins.
 
-To update, download the new version and replace the old folder. Your progress stays.
+## Updates
+
+The app asks GitHub for a new version when it starts and every six hours. It downloads a new one in the background, checks it, and puts it in place when you close the app. Your progress stays. If you do not want this, untick "Keep this app up to date by itself" in the app.
+
+If the app sits in a folder where it may not write, such as Program Files, it tells you and gives you the download page instead.
 
 ## Credits
 
@@ -86,3 +91,5 @@ npm test            # the rules for marking, puzzles and ticks
 npm run simulate    # the whole app against a pretend game
 npm run pack        # make the zip in dist/
 ```
+
+To release a new version: raise `version` in `package.json`, run the tests and `npm run pack`, start the packed app with `--check "--user-data-dir=<empty folder>"` and read `check.json` there. Then publish a release with the tag `v<version>` and that zip. Everyone's app picks up the release. A change to the code alone reaches nobody.

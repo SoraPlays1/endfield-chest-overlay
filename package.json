@@ -7,7 +7,7 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node test/core.test.js && node test/guide.test.js && node test/sync.test.js",
+    "test": "node test/core.test.js && node test/guide.test.js && node test/sync.test.js && node test/update.test.js",
     "simulate": "electron test/simulate.js",
     "website": "electron test/website.js",
     "pictures": "electron test/pictures.js",

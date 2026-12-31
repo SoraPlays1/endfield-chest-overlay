@@ -7,6 +7,7 @@
 !/*.js
 !/*.html
 !/ocr.ps1
+!/update.ps1
 !/icon.ico
 !/data/
 /data/*
@@ -18,6 +19,7 @@
 !/test/core.test.js
 !/test/guide.test.js
 !/test/sync.test.js
+!/test/update.test.js
 !/test/simulate.js
 !/test/pictures.js
 !/test/website.js

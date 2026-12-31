@@ -1,5 +1,6 @@
 <!doctype html><meta charset="utf-8"><title>Endfield Chest Overlay</title>
 <style>
+  [hidden] { display:none !important; }
   * { box-sizing:border-box; margin:0; } body { width:380px; height:100vh; overflow:auto; background:#14150d; color:#efefe4; font:14px/1.45 Bahnschrift,'Segoe UI',sans-serif; padding:18px; }
   h1 { font-size:20px; margin-bottom:14px; } h2 { font-size:14px; margin:20px 0 6px; } p { color:#b9bba8; }
   .s { display:flex; gap:10px; padding:9px 0; border-top:1px solid #2c2e20; } .s i { flex:none; width:10px; height:10px; margin-top:6px; background:#5a5c48; transform:rotate(45deg); } .s.ok i { background:#f4e409; } .s.bad i { background:#ff7a59; }
@@ -11,18 +12,20 @@
   .tabs { display:flex; margin:0 0 14px; } .tabs button { flex:1; background:#2c2e20; color:#efefe4; border-bottom:3px solid #2c2e20; } .tabs button[aria-selected=true] { border-color:#f4e409; background:#1d1f14; } #wb { margin-top:8px; } #wb:empty { display:none; }
   .b.t { margin:0 0 8px; } textarea { width:100%; height:58px; resize:vertical; font:inherit; color:#efefe4; background:#0f100a; border:1px solid #3a3c2a; padding:6px 8px; } textarea:focus-visible { outline:2px solid #f4e409; } #nf { margin-bottom:6px; } #ns { margin-top:6px; }
 </style>
-<h1>Endfield chest overlay</h1>
+<h1>Endfield Chest Overlay</h1>
 <div class="tabs" role="tablist"><button data-page="skport" role="tab">SKPORT map</button><button data-page="site" role="tab">endfieldtools.dev</button></div>
 <div class="s" id="a"><i></i><div><b>Location Sync</b><p></p></div></div>
 <div class="s" id="b"><i></i><div><b>Endfield</b><p></p></div></div>
 <div class="s" id="c"><i></i><div><b>Marking chests</b><p></p></div></div>
 <div class="s" id="w"><i></i><div><b>Website ticks</b><p></p><div class="b" id="wb"></div></div></div>
+<div class="s" id="u" hidden><i></i><div><b>This app</b><p></p><div class="b" id="ub"></div></div></div>
 <h2>Show on the map</h2><div class="b t"><button class="q" data-only="all">Everything</button><button class="q" data-only="chests">Only chests</button><button class="q" data-only="aurylenes">Only Aurylenes</button></div><div id="kinds"></div><p id="kl"></p>
 <h2>Found so far</h2><div id="tot"></div>
 <h2>Just marked</h2><div id="rec"></div>
 <h2>Your own note</h2><p id="nf"></p><textarea id="nt" maxlength="300" placeholder="For example: jump down from the roof"></textarea><div class="b"><button class="q" id="ns">Save note</button></div>
 <h2>Panel and full map</h2><div class="b"><button id="fm">Open the full map</button><button class="q" id="mv"></button><button class="q" id="sh"></button><button class="q" id="pb">Put it back</button><button class="q" id="fo">Open progress folder</button></div>
 <label><input type="checkbox" id="ag"><span>Mark a chest or Aurylene as found when I'm at its spot and it's already gone</span></label>
+<label id="aul" hidden><input type="checkbox" id="au"><span>Keep this app up to date by itself</span></label>
 <h2>Keys in the game</h2>
 <p id="kn">Click a key to change it.</p><table id="keys"></table><div class="b"><button class="q" id="kb">Default keys</button></div>
 <script src="keys.js"></script><script src="icons.js"></script>
@@ -39,7 +42,7 @@ app.on('state', s => {
   $('tot').replaceChildren(...s.totals.map(t => line(t.name, `${t.found} of ${t.total} chests, ${Math.floor(100 * t.found / t.total)}%. ${t.aurylenes.found} of ${t.aurylenes.total} Aurylenes.`)));
   $('rec').replaceChildren(...(s.recent.length ? s.recent.map(r => { const l = line(r.type, `${why[r.by] || r.by}, ${r.area}`), b = document.createElement('button'); b.className = 'q'; b.textContent = 'Undo'; b.onclick = () => app.send('undo', r.id); l.append(b); return l; }) : [line('Nothing yet', 'Chests and Aurylenes show up here as you get them.')]));
   drawWebsite(s.website); drawKinds(s); drawNote(s.noteFor); keys = s.keys; bad = s.badKeys; drawKeys(); $('sh').textContent = s.hidden ? 'Show the panel' : 'Hide the panel';
-  $('mv').textContent = moving ? 'Done' : 'Move the panel'; $('ag').checked = s.autoGone;
+  $('mv').textContent = moving ? 'Done' : 'Move the panel'; $('ag').checked = s.autoGone; drawUpdate(s.update);
 });
 // ---------- Ticks on endfieldtools.dev ----------
 const ticks = n => `${n} ${n === 1 ? 'tick' : 'ticks'}`; let asked = '';
@@ -51,11 +54,17 @@ function drawWebsite(w) {
     ok: ['ok', 'The same on the website and here.' + (did ? ` Last change: ${did}.` : '')], saving: ['ok', 'Saving on the website.'], reading: ['', 'Reading your account.'], starting: ['', 'Opening the website.'],
     'signed-out': ['bad', `Not signed in. Open the endfieldtools.dev tab above and log in with Discord, Google or an e-mail code.${wait}`],
     away: ['', (w.front ? 'Finish signing in, or go back to the map on that page.' : 'Going back to the map page.') + wait], offline: ['bad', 'The website cannot be reached. It tries again by itself.' + wait],
-    failing: ['bad', 'The website did not save. It tries again by itself.' + wait], broken: ['bad', 'The website looks different now, so ticks cannot be passed on. Tell Claude.' + wait],
+    failing: ['bad', 'The website did not save. It tries again by itself.' + wait], broken: ['bad', 'The website looks different now, so ticks cannot be passed on until this app is updated.' + wait],
     ask: ['bad', gone ? `${ticks(w.ask.count)} are gone from the website. Nothing was changed here yet.` : `This is another account than before, with ${ticks(w.ask && w.ask.count)}. Nothing was changed yet.`],
   }[w.state]; set('w', cls, text);
   const now = JSON.stringify(w.ask); if (now === asked) return; asked = now;
   $('wb').replaceChildren(...(!w.ask ? [] : gone ? [['back', 'Put them back'], ['here', 'Remove them here too']] : [['join', 'Use this account']]).map(([what, t], i) => { const b = document.createElement('button'); b.textContent = t; b.dataset.answer = what; if (i) b.className = 'q'; b.onclick = () => app.send('website', what); return b; }));
+}
+function drawUpdate(u) {
+  $('u').hidden = $('aul').hidden = !u; if (!u) return; $('au').checked = u.on; const v = `Version ${u.version}.`;
+  const [cls, text, button] = { off: ['', `${v} It does not update by itself.`], latest: ['ok', `${v} ${u.just ? 'Just updated.' : 'This is the newest.'}`], getting: ['', `${v} Getting version ${u.to}, ${Math.floor(100 * u.share)}%.`],
+    ready: ['ok', `Version ${u.to} is ready. It goes in when you close the app.`, 'Restart now'], failed: ['bad', `Version ${u.to} could not be put in place. You can get it yourself.`, 'Open the download page'] }[u.state] || ['', v];
+  set('u', cls, text); if ($('ub').textContent === (button || '')) return; $('ub').replaceChildren(...(button ? [button] : []).map(t => { const b = document.createElement('button'); b.textContent = t; b.onclick = () => app.send('update'); return b; }));
 }
 function line(a, b) { const l = document.createElement('div'), d = document.createElement('div'), m = document.createElement('small'); l.className = 'r'; d.textContent = a; m.textContent = b; d.append(m); l.append(d); return l; }
 // ---------- What shows on the map; the list is the legend too ----------
@@ -88,5 +97,5 @@ addEventListener('keydown', e => { if (!picking) return; e.preventDefault(); e.s
   const other = Object.keys(keys).find(a => a !== picking && keys[a] === k), name = picking; picking = null; keys = assign(keys, name, k); app.send('key', { action: name, key: k }); drawKeys();
   tell(`${label(k)}: ${ACTIONS[name][0].toLowerCase()}.` + (other ? ` "${ACTIONS[other][0]}" is now ${label(keys[other])}.` : '') + (gameUses(k) ? ' The game uses this key too, so both may happen.' : ''), gameUses(k)); }, true);
 $('kb').onclick = () => { picking = null; app.send('keys-back'); tell('The default keys are back.'); }; $('sh').onclick = () => app.send('show');
-$('fm').onclick = () => app.send('map'); $('mv').onclick = () => app.send('move', !moving); $('pb').onclick = () => app.send('place-back'); $('fo').onclick = () => app.send('open-folder'); $('ag').onchange = e => app.send('auto-gone', e.target.checked);
+$('fm').onclick = () => app.send('map'); $('mv').onclick = () => app.send('move', !moving); $('pb').onclick = () => app.send('place-back'); $('fo').onclick = () => app.send('open-folder'); $('ag').onchange = e => app.send('auto-gone', e.target.checked); $('au').onchange = e => app.send('auto-update', e.target.checked);
 </script>

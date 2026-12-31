@@ -22,7 +22,7 @@ let game, front = true, cursor = false; const box = {}; // the game's text, at t
 const html = { fight: '<div style="left:15px;top:26px;width:22px;height:22px;border-radius:11px;background:#c01828"></div>', hud: '<div style="left:66px;top:25px;width:76px;height:22px;background:#fff;color:#222;border-radius:11px;padding-left:12px;font-size:15px;line-height:22px">Explore</div>', card: '<div style="top:298px;width:100%;text-align:center;font-size:16px">Acquired</div>', list: n => `<div style="left:12px;top:391px;font-size:14px">Acquired</div><div style="left:74px;top:422px;font-size:14px">${n}</div>`, prompt: n => `<div style="left:880px;top:452px;font-size:16px">${n}</div>` };
 const show = parts => game.webContents.executeJavaScript(`document.getElementById('x').innerHTML=${JSON.stringify(parts.join(''))}`);
 server.listen(0, '127.0.0.1', () => {
-  global.__testOptions = { noKeys: !!part && part !== 'follow', siteUrl: `http://127.0.0.1:${server.address().port}/site/map`, mapUrl: `http://127.0.0.1:${server.address().port}/map/endfield`, userData: path.join(tmp, 'ud'), progress: path.join(tmp, 'progress'), ready: run, game: () => { if (!game) return { hwnd: null }; const b = game.getBounds(); return { hwnd: String(game.getNativeWindowHandle().readUInt32LE(0)), front, cursor, minimized: false, ...b }; } };
+  global.__testOptions = { noKeys: !!part && part !== 'follow', siteUrl: `http://127.0.0.1:${server.address().port}/site/map`, mapUrl: `http://127.0.0.1:${server.address().port}/map/endfield`, userData: path.join(tmp, 'ud'), progress: path.join(tmp, 'progress'), ready: run, game: () => { if (!game || game.isDestroyed()) return { hwnd: null }; const b = game.getBounds(); return { hwnd: String(game.getNativeWindowHandle().readUInt32LE(0)), front, cursor, minimized: false, ...b }; } };
   require('../main.js');
   app.whenReady().then(async () => {
     const d = screen.getAllDisplays().find(d => d.id !== screen.getPrimaryDisplay().id) || screen.getPrimaryDisplay(); // out of the way, on the second screen
@@ -119,6 +119,7 @@ async function run(t) {
     front = false; await wait(1000); check('panel hides when the game is not in front', !t.windows.hud.isVisible());
     fs.writeFileSync(path.join(tmp, 'control.png'), (await t.windows.panel.webContents.capturePage()).toPNG()); check('no errors', !t.state.error, t.state.error || ''); console.log(`      ${t.state.readerMs} ms per look`);
   } catch (e) { bad++; console.log('FAIL  crashed', e.stack); }
-  console.log(bad ? `${bad} FAILED` : 'ALL PASSED', tmp.replace(/\\/g, '/')); app.exit(bad ? 1 : 0);
+  console.log(bad ? `${bad} FAILED` : 'ALL PASSED', tmp.replace(/\\/g, '/'));
+  const done = Date.now(); process.once('exit', () => { fs.writeSync(1, `      closed in ${Date.now() - done} ms\n`); if (bad) process.exitCode = 1; }); game.destroy(); t.windows.panel.close(); // as the player does; app.exit() can get stuck
 }
 setTimeout(() => { console.log('FAIL  took too long'); app.exit(1); }, 100000);

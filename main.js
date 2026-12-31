@@ -10,6 +10,7 @@ const { KINDS, CHESTS } = require('./icons');
 const { Guide } = require('./guide');
 const { split } = require('./parts');
 const { Website } = require('./website');
+const { Updater, PAGE } = require('./update');
 
 const TEST = global.__testOptions || (process.argv.includes('--check') ? require('./check') : null); // set only by the tests
 // A downloaded app keeps what belongs to the player in Windows' own place for that, so a new version never touches it. From source it stays in this folder.
@@ -44,7 +45,7 @@ function load() {
   if (fs.existsSync(file)) fs.copyFileSync(file, `${file}.damaged-${Date.now()}`);
   return { found: {}, memory: {} };
 }
-const saved = load(), settings = Object.assign({ autoGone: true, hud: null, zoom: 1 }, saved.settings);
+const saved = load(), settings = Object.assign({ autoGone: true, autoUpdate: true, hud: null, zoom: 1 }, saved.settings);
 settings.keys = { ...KEYS.defaults(), ...settings.keys };
 settings.show = { ...Object.fromEntries(Object.keys(KINDS).map(k => [k, true])), ...settings.show }; // what the player wants on the map
 const notes = saved.notes || {}; // the player's own words, by chest
@@ -60,7 +61,7 @@ const note = e => fs.appendFileSync(path.join(progressDir, 'history.jsonl'), JSO
 // ---------- Decisions ----------
 const state = { positionAt: 0, online: null, updates: 0, game: null, capturing: false, reader: 'starting', readerMs: 0, error: null, imported: 0, moving: false, hidden: false, seen: false, unseen: false };
 const skipped = new Set(), recent = [];
-let panel, hud, full, capture, mapView, site, reader, message = null, keysOn = false, badKeys = [];
+let updater = null, panel, hud, full, capture, mapView, site, reader, message = null, keysOn = false, badKeys = [];
 const things = new Map([...chests, ...aurylenes].map(c => [c.id, c])), all = [...things.values()];
 const tracker = new Tracker(chests, found, onDecision, saved.memory, aurylenes), guide = new Guide(solutions);
 const shows = kind => settings.show[kind] !== false, wanted = (id, kind) => !found.has(id) && shows(things.has(id) ? things.get(id).type : kind === 'fog' ? 'Fog' : 'Puzzle');
@@ -289,7 +290,7 @@ function push() {
     const data = {
       ...state, website: { ...site.told(), front: site.front }, view: v && { ...v, area: { ...v.area, name: areas[v.area.id] || areas[v.here.map] || 'Unknown area' } }, ageMs: state.positionAt ? now - state.positionAt : null,
       guide: guideFor(v), show: settings.show, noteFor: v && v.next[0] ? { id: v.next[0].chest.id, name: v.next[0].chest.type, distance: v.next[0].distance, text: notes[v.next[0].chest.id] || '' } : null,
-      message: message && message.until > now ? message : null, badKeys, keys: settings.keys, zoom: settings.zoom, autoGone: settings.autoGone, trustGone: tracker.canTrustGone(), recent,
+      message: message && message.until > now ? message : null, badKeys, keys: settings.keys, zoom: settings.zoom, autoGone: settings.autoGone, update: updater && { ...updater.told(), on: settings.autoUpdate }, trustGone: tracker.canTrustGone(), recent,
       totals: ['map01', 'map02'].map(m => ({ name: areas[m], total: chests.filter(c => c.map === m).length, found: chests.filter(c => c.map === m && found.has(c.id)).length, aurylenes: { total: aurylenes.filter(c => c.map === m).length, found: aurylenes.filter(c => c.map === m && found.has(c.id)).length } })),
     };
     for (const w of [panel, hud]) if (w && !w.isDestroyed()) w.webContents.send('state', data);
@@ -340,6 +341,8 @@ app.whenReady().then(async () => {
   ipcMain.on('page', (_e, name) => bring(name));
   ipcMain.on('website', (_e, what) => site.answer(what));
   ipcMain.on('open-folder', () => shell.openPath(progressDir));
+  ipcMain.on('auto-update', (_e, on) => { settings.autoUpdate = !!on; save(); push(); if (on && updater) updater.look(); });
+  ipcMain.on('update', () => { if (updater && updater.install(true)) app.quit(); else shell.openExternal(PAGE); });
 
   if (!saved.settings) { // first start: bring in the ticks made on endfieldtools.dev before this app existed
     const known = new Set(chests.map(c => c.id)); state.imported = tracker.import(older().filter(i => known.has(i)), 'site', Date.now()); note({ type: 'imported', from: 'endfieldtools.dev', count: state.imported }); save();
@@ -350,6 +353,7 @@ app.whenReady().then(async () => {
   mapView.webContents.loadURL(MAP_URL).catch(e => { state.error = 'SKPORT map: ' + e.message; push(); });
   site.start(); tryKeys(); setInterval(push, 1000); watchGame();
   panel.on('closed', () => app.quit());
-  if (TEST) TEST.ready({ site, bring, mapView, guide, notes, tracker, state, settings, press: DO, windows: { panel, capture, full, get hud() { return hud; } }, moveHud, found });
+  if (app.isPackaged && (!TEST || TEST.update)) { updater = new Updater({ version: app.getVersion(), name: app.getName(), here: path.dirname(process.execPath), data: app.getPath('userData'), fetch: (u, o) => net.fetch(u, o), on: () => settings.autoUpdate, changed: push, note, ...(TEST ? TEST.update : {}) }); updater.start(); push(); }
+  if (TEST) TEST.ready({ updater, site, bring, mapView, guide, notes, tracker, state, settings, press: DO, windows: { panel, capture, full, get hud() { return hud; } }, moveHud, found });
 });
-app.on('will-quit', () => { globalShortcut.unregisterAll(); if (reader) reader.stop(); });
+app.on('will-quit', () => { if (updater) updater.install(); globalShortcut.unregisterAll(); if (reader) reader.stop(); });
