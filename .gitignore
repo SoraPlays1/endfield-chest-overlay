@@ -1,0 +1,25 @@
+# Everything stays out unless it is named here, so progress, pictures and sign-ins can never be committed.
+/*
+!/.gitignore
+!/README.md
+!/package.json
+!/package-lock.json
+!/*.js
+!/*.html
+!/ocr.ps1
+!/icon.ico
+!/data/
+/data/*
+!/data/*.json
+!/docs/
+!/tools/
+!/test/
+/test/*
+!/test/core.test.js
+!/test/guide.test.js
+!/test/sync.test.js
+!/test/simulate.js
+!/test/pictures.js
+!/test/website.js
+!/test/pretend-game.html
+!/test/pretend-site.html

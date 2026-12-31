@@ -1,0 +1,88 @@
+# Endfield Chest Overlay
+
+A mini-map that sits on top of Arknights: Endfield. It shows the chests and Aurylenes around you, and marks them as found when you get them.
+
+This is an unofficial fan project. It is not connected to GRYPHLINE, SKPORT or endfieldtools.dev.
+
+| In the game | A puzzle solution |
+| --- | --- |
+| ![The panel with the mini-map and two progress bars](docs/panel.png) | ![The panel showing where the three Sealing Aurylenes are](docs/solution.png) |
+
+![The full map](docs/full-map.png)
+
+## What it does
+
+- Shows 1,012 chests and 421 Aurylenes on a mini-map that follows you, with progress bars for the area you are in.
+- Marks a chest or Aurylene as found when you get it.
+- Notices when one is already gone and marks that too.
+- Shows puzzle solutions when they are known. If there is none, it says so.
+- Opens a full map over the game with one key.
+- Keeps your ticks the same as in your endfieldtools.dev account, if you sign in there.
+
+## Please read this first
+
+**Using any extra program next to an online game is at your own risk.** Endfield has an anti-cheat, and its rules threaten bans for third-party tools. This app only looks at the screen and uses SKPORT's own Location Sync. It does not read the game's memory, change its files, watch its traffic or press keys for you. That lowers the risk, but nobody official has said that overlays are allowed.
+
+## What you need
+
+- Windows 10 or 11
+- The game in **English**, in a borderless or normal window
+- English text recognition in Windows. Most PCs have it. If the app says it is missing, add "English (United States)" under Settings > Time & language > Language & region.
+- A SKPORT account that is linked to your game
+
+It has only been tested on one PC, at 1920 x 1080. Other sizes may work less well.
+
+## Getting started
+
+1. Download the zip from [Releases](../../releases/latest) and unpack the whole folder.
+2. Start `Endfield Chest Overlay.exe`. Windows may say "Windows protected your PC", because the app is not signed. If you trust it, choose **More info**, then **Run anyway**.
+3. In the app, sign in to SKPORT on the right and turn on **Location Sync** at the bottom right of the map. You have to turn it on again each time you start the app.
+4. Go back to the game. The panel shows at the top right.
+5. If you want, sign in on the **endfieldtools.dev** tab to keep your ticks in your account there.
+
+Until you have opened one chest, the app asks before it marks a chest that is already gone.
+
+## Keys
+
+You can change all of them in the app.
+
+| Key | What it does |
+| --- | --- |
+| `Alt` + `.` | Mark the nearest one as found |
+| `Alt` + `,` | Undo the last mark |
+| `Alt` + `/` | Skip this one |
+| `Alt` + `]` and `Alt` + `[` | Puzzle solution: open or next step, and back |
+| `Alt` + `'` | Open or close the full map |
+| `Alt` + `;` | Hide or show the panel |
+| `Alt` + `=` and `Alt` + `-` | Zoom in and out |
+| `Alt` + arrows | Move the panel |
+
+## Known weak spots
+
+- Some Aurylenes stay invisible until you use Scan, and some fly around. One of those can be marked as gone although you never got it. Undo it with `Alt` + `,` and it will not be guessed again.
+- A chest that only appears after a puzzle or a fight can be marked too early in the same way.
+- If SKPORT or endfieldtools.dev changes its page, parts of the app can stop working until it is updated.
+
+## Your data
+
+Everything stays on your PC, in `%APPDATA%\Endfield Chest Overlay`: your progress, your sign-ins, and up to 200 small screenshots of the game from moments when something was marked. The app never sees your passwords, because you sign in on the sites' own pages. It sends nothing to the maker of this app. Do not share that folder, because it holds your sign-ins.
+
+To update, download the new version and replace the old folder. Your progress stays.
+
+## Credits
+
+- Chest and Aurylene positions, puzzle answers and map pictures come from [endfieldtools.dev](https://endfieldtools.dev/interactive-map/) by Trakan. Map pictures are loaded from there while you play. If you like this app, please support that site.
+- The live position comes from the [SKPORT map](https://game.skport.com/map/endfield).
+- Game assets © GRYPHLINE.
+
+## For developers
+
+You need Node.js and Windows.
+
+```
+npm install
+npm start           # run from source
+npm test            # the rules for marking, puzzles and ticks
+npm run simulate    # the whole app against a pretend game
+npm run pack        # make the zip in dist/
+```

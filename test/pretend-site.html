@@ -1,0 +1,10 @@
+<!doctype html><meta charset="utf-8"><title>pretend endfieldtools.dev</title><body style="background:#223;color:#fff;font:20px sans-serif;padding:30px">Pretend website<script>
+// Keeps ticks the way the real page does: they show at once, are saved a moment later, and saves can fail. The real page is tested by test/website.js.
+const own = JSON.parse(localStorage.getItem('edf_own_session') || 'null'); window.account = new Set(JSON.parse(localStorage.getItem('account') || '[]')); window.down = false; let ticks = new Set(own ? account : []), changes = new Map(), saving = 0;
+const value = () => ({ completedPOIs: new Set(ticks), isLoaded: true, isAccountRead: !!own, hasPendingChanges: changes.size > 0, isSaving: false, isSyncFailing: down,
+  readSaves: async () => down ? false : { '1.0': [...new Set([...account, ...[...changes].filter(c => c[1]).map(c => c[0])])].filter(i => changes.get(i) !== false), '2.0': [] },
+  loadSaves: async o => { if (down) return 'unread'; const add = o['1.0'].filter(i => !ticks.has(i)); add.forEach(i => set(i, true)); return { added: add.length }; }, markUncompleted: i => set(i, false), togglePOI: i => set(i, !ticks.has(i)) });
+function set(i, on) { on ? ticks.add(i) : ticks.delete(i); changes.set(i, on); clearTimeout(saving); saving = setTimeout(save, 700); draw(); }
+function save() { if (down) return void (saving = setTimeout(save, 700)); for (const [i, on] of changes) on ? account.add(i) : account.delete(i); changes.clear(); localStorage.setItem('account', JSON.stringify([...account])); draw(); }
+const root = { child: null, stateNode: null }; root.stateNode = { current: root }; document.__reactContainer$test = root; function draw() { root.child = { memoizedProps: { value: 5 }, sibling: { memoizedProps: {}, child: { memoizedProps: { value: value() } } } }; } draw(); setInterval(draw, 200);
+</script>

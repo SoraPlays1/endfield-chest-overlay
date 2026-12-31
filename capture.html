@@ -1,0 +1,24 @@
+<!doctype html><meta charset="utf-8"><title>capture</title><script src="parts.js"></script><script src="locate.js"></script>
+<script>
+// Films only the game's window and hands main.js a small picture of the four places it reads.
+let stream = null, timer = null, fast = null, busy = false;
+const locator = new Locator(async (map, gx, gz) => { const r = await fetch(`tile://${map}/${gx}/${gz}`); return r.ok ? createImageBitmap(await r.blob()) : null; });
+app.on('position', p => locator.fix(p, performance.now()));
+const video = document.createElement('video'); video.muted = true;
+const small = new OffscreenCanvas(1, 1), full = new OffscreenCanvas(1, 1);
+const bytes = async (c, quality) => new Uint8Array(await (await c.convertToBlob({ type: 'image/jpeg', quality })).arrayBuffer());
+async function look(source, w, h) { drawParts(small, source, w, h); const fight = inFight(source, w, h); app.send('look', { jpg: await bytes(small, 0.92), w, h, fight }); }
+function stop() { clearInterval(timer); clearInterval(fast); if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; }
+app.on('capture', async id => {
+  stop(); if (!id) return;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { mandatory: { chromeMediaSource: 'desktop', chromeMediaSourceId: id, maxWidth: 3840, maxHeight: 2160, maxFrameRate: 15 } } });
+    video.srcObject = stream; await video.play();
+    timer = setInterval(async () => { if (!video.videoWidth || busy) return; busy = true; try { await look(video, video.videoWidth, video.videoHeight); } finally { busy = false; } }, 400);
+    fast = setInterval(() => { if (video.videoWidth) { const q = locator.look(video, video.videoWidth, video.videoHeight, performance.now()); if (q) app.send('me', q); } }, 80); // the game's minimap, 12 times a second
+  } catch (e) { app.send('capture-error', e.message); }
+});
+// A picture of the moment, kept beside each decision so mistakes can be looked at later.
+app.on('picture', async name => { if (!stream || !video.videoWidth) return; full.width = video.videoWidth; full.height = video.videoHeight; full.getContext('2d').drawImage(video, 0, 0); app.send('picture', { name, jpg: await bytes(full, 0.75) }); });
+app.on('look-at', async url => { const i = new Image(); i.src = url; await i.decode(); await look(i, i.naturalWidth, i.naturalHeight); }); // recorded pictures, for test/replay.js
+</script>

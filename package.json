@@ -1,0 +1,19 @@
+{
+  "name": "endfield-chest-overlay",
+  "productName": "Endfield Chest Overlay",
+  "version": "1.0.0",
+  "private": true,
+  "description": "An unofficial mini-map over Arknights: Endfield that shows chests and Aurylenes and marks the ones you found.",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node test/core.test.js && node test/guide.test.js && node test/sync.test.js",
+    "simulate": "electron test/simulate.js",
+    "website": "electron test/website.js",
+    "pictures": "electron test/pictures.js",
+    "pack": "node tools/pack.js"
+  },
+  "devDependencies": {
+    "electron": "45.8.3"
+  }
+}

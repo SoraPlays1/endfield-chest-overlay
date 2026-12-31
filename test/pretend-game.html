@@ -1,0 +1,10 @@
+<!doctype html><meta charset="utf-8"><style>div{position:absolute} html{height:100%} body{height:100%;margin:0;overflow:hidden;color:white;font-family:Segoe UI;background:linear-gradient(120deg,#58684f,#9aa07c 50%,#3c4a52)}</style><canvas id="c" width="1280" height="720" style="position:absolute"></canvas><div id="x" style="inset:0"></div>
+<script src="../locate.js"></script><script>
+// Draws the game's minimap at the true place, 30 times a second, on a 1280x720 "screen".
+const g = document.getElementById('c').getContext('2d'), pics = {}, U = 1280 / 1920; let road = null, hidden = false;
+const truth = t => { const k = Math.max(0, Math.min(1, (t - road.t0) / road.ms)); return { x: road.x0 + (road.x1 - road.x0) * k, z: road.z0 + (road.z1 - road.z0) * k }; };
+async function start(tiles, r) { road = r; for (let i = 1; i <= 7; i++) for (let j = -4; j <= 0; j++) { const f = tiles.cells[`${i},${j}`]; if (f) pics[`${i},${j}`] = await createImageBitmap(await (await fetch(tiles.base + f)).blob()); } setInterval(draw, 33); }
+function draw() { const p = truth(Date.now()); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, 1280, 720); if (hidden) return; g.scale(U, U); g.save(); g.beginPath(); g.arc(CX, CY, 86, 0, 7); g.clip(); g.fillStyle = '#111'; g.fillRect(0, 0, 330, 330);
+  for (const k in pics) { const [i, j] = k.split(',').map(Number), o = cornerOf(i, j); g.drawImage(pics[k], CX + (o.x - p.x) * S, CY - (o.z - p.z) * S, 128 * S, 128 * S); }
+  g.translate(CX, CY); g.rotate(Math.atan2(road.x1 - road.x0, road.z1 - road.z0)); drawArrow(g); g.lineWidth = 2; g.strokeStyle = '#333'; g.stroke(); g.fillStyle = '#fff'; g.fill(); g.restore(); }
+</script>
