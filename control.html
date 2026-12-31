@@ -25,6 +25,8 @@
 <h2>Your own note</h2><p id="nf"></p><textarea id="nt" maxlength="300" placeholder="For example: jump down from the roof"></textarea><div class="b"><button class="q" id="ns">Save note</button></div>
 <h2>Panel and full map</h2><div class="b"><button id="fm">Open the full map</button><button class="q" id="mv"></button><button class="q" id="sh"></button><button class="q" id="pb">Put it back</button><button class="q" id="fo">Open progress folder</button></div>
 <label><input type="checkbox" id="ag"><span>Mark a chest or Aurylene as found when I'm at its spot and it's already gone</span></label>
+<label><input type="checkbox" id="aa"><span>Mark a whole area when the game's own map says it is finished</span></label>
+<p>New here? Open the map in the game and look at each area you have finished for a few seconds.</p>
 <label id="aul" hidden><input type="checkbox" id="au"><span>Keep this app up to date by itself</span></label>
 <h2>Keys in the game</h2>
 <p id="kn">Click a key to change it.</p><table id="keys"></table><div class="b"><button class="q" id="kb">Default keys</button></div>
@@ -43,7 +45,7 @@ app.on('state', s => {
   $('tot').replaceChildren(...s.totals.map(t => line(t.name, `${t.found} of ${t.total} chests, ${Math.floor(100 * t.found / t.total)}%. ${t.aurylenes.found} of ${t.aurylenes.total} Aurylenes.`)));
   $('rec').replaceChildren(...(s.recent.length ? s.recent.map(r => { const l = line(r.type, `${why[r.by] || r.by}, ${r.area}`), b = document.createElement('button'); b.className = 'q'; b.textContent = 'Undo'; b.onclick = () => app.send('undo', r.id); l.append(b); return l; }) : [line('Nothing yet', 'Chests and Aurylenes show up here as you get them.')]));
   drawWebsite(s.website); drawKinds(s); drawNote(s.noteFor); keys = s.keys; bad = s.badKeys; drawKeys(); $('sh').textContent = s.hidden ? 'Show the panel' : 'Hide the panel';
-  $('mv').textContent = moving ? 'Done' : 'Move the panel'; $('ag').checked = s.autoGone; drawUpdate(s.update);
+  $('mv').textContent = moving ? 'Done' : 'Move the panel'; $('ag').checked = s.autoGone; $('aa').checked = s.autoArea; drawUpdate(s.update);
 });
 // ---------- Ticks on endfieldtools.dev ----------
 const ticks = n => `${n} ${n === 1 ? 'tick' : 'ticks'}`; let asked = '';
@@ -98,5 +100,5 @@ addEventListener('keydown', e => { if (!picking) return; e.preventDefault(); e.s
   const other = Object.keys(keys).find(a => a !== picking && keys[a] === k), name = picking; picking = null; keys = assign(keys, name, k); app.send('key', { action: name, key: k }); drawKeys();
   tell(`${label(k)}: ${ACTIONS[name][0].toLowerCase()}.` + (other ? ` "${ACTIONS[other][0]}" is now ${label(keys[other])}.` : '') + (gameUses(k) ? ' The game uses this key too, so both may happen.' : ''), gameUses(k)); }, true);
 $('kb').onclick = () => { picking = null; app.send('keys-back'); tell('The default keys are back.'); }; $('sh').onclick = () => app.send('show');
-$('fm').onclick = () => app.send('map'); $('cr').onclick = () => app.send('credit'); $('mv').onclick = () => app.send('move', !moving); $('pb').onclick = () => app.send('place-back'); $('fo').onclick = () => app.send('open-folder'); $('ag').onchange = e => app.send('auto-gone', e.target.checked); $('au').onchange = e => app.send('auto-update', e.target.checked);
+$('fm').onclick = () => app.send('map'); $('cr').onclick = () => app.send('credit'); $('mv').onclick = () => app.send('move', !moving); $('pb').onclick = () => app.send('place-back'); $('fo').onclick = () => app.send('open-folder'); $('ag').onchange = e => app.send('auto-gone', e.target.checked); $('aa').onchange = e => app.send('auto-area', e.target.checked); $('au').onchange = e => app.send('auto-update', e.target.checked);
 </script>

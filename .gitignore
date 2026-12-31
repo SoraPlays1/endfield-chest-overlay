@@ -20,6 +20,7 @@
 !/test/guide.test.js
 !/test/sync.test.js
 !/test/update.test.js
+!/test/counter.test.js
 !/test/simulate.js
 !/test/pictures.js
 !/test/website.js

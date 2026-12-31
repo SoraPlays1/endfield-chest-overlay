@@ -1,8 +1,8 @@
-// Runs the real app against a pretend game window and a pretend SKPORT page. Run: npm run simulate (all), or add "follow", "marks", "puzzles" or "map" for one part
+// Runs the real app against a pretend game window and a pretend SKPORT page. Run: npm run simulate (all), or add "follow", "marks", "puzzles", "area" or "map" for one part
 // Parts can run side by side, but not `follow` beside `map`: the full map covers the other panel, which then builds itself anew.
 const { app, BrowserWindow, globalShortcut, screen } = require('electron'), http = require('http'), crypto = require('crypto'), fs = require('fs'), os = require('os'), path = require('path');
 const chests = require('../data/chests.json'), { Tracker, far } = require('../core');
-const part = process.argv.find(a => ['marks', 'follow', 'puzzles', 'map'].includes(a)), tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'overlay-sim-')), SECRET = 'SECRET-LOGIN-TOKEN', wait = ms => new Promise(r => setTimeout(r, ms));
+const part = process.argv.find(a => ['marks', 'follow', 'puzzles', 'area', 'map'].includes(a)), tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'overlay-sim-')), SECRET = 'SECRET-LOGIN-TOKEN', wait = ms => new Promise(r => setTimeout(r, ms));
 process.on('unhandledRejection', e => { console.log('FAIL  crashed', e.stack); app.exit(1); });
 const byId = id => chests.find(c => c.id === id), A = byId('map01_lv005_3400020085'), B = byId('map01_lv005_3400021032'), MARKED = byId('map01_lv005_3400021323'); // the three from the real test
 const GONE = chests.find(c => c.level === 'map01_lv005' && ![A, B, MARKED].includes(c) && c.type !== 'Sealed Crate' && chests.every(o => o === c || o.map !== c.map || far(o, c) > 15));
@@ -26,7 +26,7 @@ server.listen(0, '127.0.0.1', () => {
   require('../main.js');
   app.whenReady().then(async () => {
     const d = screen.getAllDisplays().find(d => d.id !== screen.getPrimaryDisplay().id) || screen.getPrimaryDisplay(); // out of the way, on the second screen
-    game = new BrowserWindow({ width: 1280, height: 720, x: d.bounds.x + ({ marks: 600, puzzles: 320, map: 500 }[part] || 40), y: d.bounds.y + ({ marks: 300, puzzles: 160, map: 240 }[part] || 20), frame: false, focusable: false, show: false, title: 'pretend game', webPreferences: { backgroundThrottling: false, webSecurity: false } });
+    game = new BrowserWindow({ width: 1280, height: 720, x: d.bounds.x + ({ marks: 600, puzzles: 320, area: 120, map: 500 }[part] || 40), y: d.bounds.y + ({ marks: 300, puzzles: 160, area: 340, map: 240 }[part] || 20), frame: false, focusable: false, show: false, title: 'pretend game', webPreferences: { backgroundThrottling: false, webSecurity: false } });
     await game.loadFile(path.join(__dirname, 'pretend-game.html')); await game.webContents.executeJavaScript(`start(${JSON.stringify(require('../data/tiles.json').map01)}, ${JSON.stringify(road)})`);
     await show([html.hud]); game.setIgnoreMouseEvents(true); game.showInactive(); // the real mouse goes through the test's windows, so whoever uses the computer is not in the way, nor bothered
   });
@@ -42,6 +42,20 @@ async function run(t) {
     check('panel shows over the game, without taking the mouse or keyboard', t.windows.hud.isVisible() && !t.windows.hud.isFocusable() && t.windows.hud.isAlwaysOnTop());
     check('its picture is really on the screen', await until(() => t.state.seen, 6000));
     const h = t.windows.hud.getBounds(), g = game.getBounds(); check('panel sits inside the game window', h.x >= g.x && h.y >= g.y && h.x + h.width <= g.x + g.width && h.y + h.height <= g.y + g.height, JSON.stringify(h));
+    if (!part || part === 'area') { // ---------- the game's own map says an area is finished
+      const things = [...chests, ...require('../data/aurylenes.json')], ids = (level, aurylene, gear = false) => things.filter(c => c.level === level && (c.type === 'Aurylene') === aurylene && (gear || c.type !== 'Gear Template Crate')).map(c => c.id), have = l => l.filter(id => t.found.has(id)).length;
+      const theMap = async (name, a, c, d, low) => { const y = low ? 696 : 670; await game.webContents.executeJavaScript('hidden=true;0'); await show([`<div style="inset:0;background:#0b0d0b"></div><div style="left:30px;top:30px;font-size:15px">// Valley IV /${name}</div>`, ...[a, c, d].map((n, i) => `<div style="left:${676 + i * 55}px;top:${y}px;width:50px;text-align:center;font-size:12px">${n}</div>`), `<div style="left:560px;top:${y - 14}px;font-size:11px">0/60</div>`, low ? '' : '<div style="left:900px;top:698px;font-size:12px">Reposition &nbsp; Region Overview</div>']); };
+      const PASS = 'map01_lv002', QUARRY = 'map01_lv003', LODE = 'map01_lv006', pass = [...ids(PASS, true), ...ids(PASS, false)], undoAll = () => t.press.undo(), before = t.found.size;
+      await theMap('Valley Pass', '13/14', '11/12', '4/4', true); await wait(6500); check('area: a half finished one is left alone', t.found.size === before, t.found.size - before);
+      await theMap('Valley Pass', '14/14', '12/12', '4/4', true); check('area: a finished one is marked, all of it', await until(() => have(pass) === 26, 9000), `${have(pass)} of 26`); check('and nothing else', t.found.size === before + pass.filter(id => t.found.get(id).by === 'area').length);
+      const said = await t.windows.hud.webContents.executeJavaScript('document.body.innerText'); check('the panel says so, with how to undo it', /Valley Pass is finished: marked \d+ chests? and \d+ Aurylenes?/.test(said) && /undo/.test(said), said.replace(/\s+/g, ' ').slice(0, 160)); fs.writeFileSync(path.join(tmp, 'hud-area.png'), (await t.windows.hud.webContents.capturePage()).toPNG());
+      check('one line in the history', fs.readFileSync(path.join(tmp, 'progress/history.jsonl'), 'utf8').split('\n').filter(l => l.includes('"type":"area"')).length === 1);
+      undoAll(); check('one undo takes all of it back', t.found.size === before, t.found.size - before); await wait(6500); check('and it stays undone while the map is still open', t.found.size === before);
+      await theMap('Aburrey Quarry', '16/17', '32/32', '3/3', false); check('area: only the finished kind is marked', await until(() => have(ids(QUARRY, false)) === 32, 9000)); await wait(3500); const was = have(ids(QUARRY, true)); check('the other kind is not', ids(QUARRY, true).every(id => t.found.get(id)?.by !== 'area'), was);
+      const n = t.found.size; await theMap('Origin Lodespring', '40/40', '66/66', '2/2', false); await wait(6500); check('area: numbers this app does not know mark nothing', t.found.size === n);
+      t.settings.autoArea = false; await theMap('Origin Lodespring', '39/39', '65/65', '2/2', false); await wait(5000); check('area: switched off, nothing is marked', t.found.size === n); t.settings.autoArea = true; check('and on again it is', await until(() => have([...ids(LODE, true), ...ids(LODE, false)]) === 104, 9000));
+      await game.webContents.executeJavaScript('hidden=false;0'); await show([html.hud]); await wait(1500); check('back in the walking view the map is not read any more', Date.now() - t.state.walkingAt < 1500);
+    }
     if (!part || part === 'follow') { // ---------- following the player, and moving the panel
     await until(() => t.state.me && t.state.me.how === 'map', 8000); await go(A.x + 75, A.z - 30, 7000); await wait(1200); const off = []; let mid = null;
     for (let i = 0; i < 45; i++) { const [p, when] = await t.windows.hud.webContents.executeJavaScript('[drawn && { x: drawn.x, z: drawn.z }, Date.now()]'), q = truth(when); off.push(p ? Math.hypot(p.x - q.x, p.z - q.z) : 99); if (i === 25) mid = await t.windows.hud.webContents.capturePage(); await wait(90); }

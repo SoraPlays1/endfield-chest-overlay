@@ -45,6 +45,10 @@ It has only been tested on one PC, at 1920 x 1080. Other sizes may work less wel
 
 Until you have opened one chest, the app asks before it marks a chest that is already gone.
 
+### Already played a lot?
+
+Open the map in the game and look at each area you have finished for a few seconds. The game counts Aurylenes and crates at the bottom of its map. When it says all of them are collected, such as 43/43 and 107/107, the app marks the whole area. Unfinished areas are left alone, because the game does not say which ones are missing. One press of the undo key takes an area back.
+
 ## Keys
 
 You can change all of them in the app.
@@ -64,6 +68,7 @@ You can change all of them in the app.
 
 - Some Aurylenes stay invisible until you use Scan, and some fly around. One of those can be marked as gone although you never got it. Undo it with `Alt` + `,` and it will not be guessed again.
 - A chest that only appears after a puzzle or a fight can be marked too early in the same way.
+- The app keeps one list of what was found. If you play on several game accounts, all of them end up in the same list.
 - If SKPORT or endfieldtools.dev changes its page, parts of the app can stop working until it is updated.
 
 ## Your data

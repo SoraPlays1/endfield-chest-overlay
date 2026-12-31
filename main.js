@@ -8,9 +8,10 @@ const { readPosition, exploring, far, Tracker } = require('./core');
 const KEYS = require('./keys');
 const { KINDS, CHESTS } = require('./icons');
 const { Guide } = require('./guide');
-const { split } = require('./parts');
+const { split, MAP } = require('./parts');
 const { Website } = require('./website');
 const { Updater, PAGE } = require('./update');
+const { Counter } = require('./counter');
 
 const TEST = global.__testOptions || (process.argv.includes('--check') ? require('./check') : null); // set only by the tests
 // A downloaded app keeps what belongs to the player in Windows' own place for that, so a new version never touches it. From source it stays in this folder.
@@ -45,7 +46,7 @@ function load() {
   if (fs.existsSync(file)) fs.copyFileSync(file, `${file}.damaged-${Date.now()}`);
   return { found: {}, memory: {} };
 }
-const saved = load(), settings = Object.assign({ autoGone: true, autoUpdate: true, hud: null, zoom: 1 }, saved.settings);
+const saved = load(), settings = Object.assign({ autoGone: true, autoArea: true, autoUpdate: true, hud: null, zoom: 1 }, saved.settings);
 settings.keys = { ...KEYS.defaults(), ...settings.keys };
 settings.show = { ...Object.fromEntries(Object.keys(KINDS).map(k => [k, true])), ...settings.show }; // what the player wants on the map
 const notes = saved.notes || {}; // the player's own words, by chest
@@ -63,7 +64,7 @@ const state = { positionAt: 0, online: null, updates: 0, game: null, capturing: 
 const skipped = new Set(), recent = [];
 let updater = null, panel, hud, full, capture, mapView, site, reader, message = null, keysOn = false, badKeys = [];
 const things = new Map([...chests, ...aurylenes].map(c => [c.id, c])), all = [...things.values()];
-const tracker = new Tracker(chests, found, onDecision, saved.memory, aurylenes), guide = new Guide(solutions);
+const tracker = new Tracker(chests, found, onDecision, saved.memory, aurylenes), guide = new Guide(solutions), counter = new Counter(all, areas);
 const shows = kind => settings.show[kind] !== false, wanted = (id, kind) => !found.has(id) && shows(things.has(id) ? things.get(id).type : kind === 'fog' ? 'Fog' : 'Puzzle');
 const say = (text, kind = 'info', ms = 6000) => { message = { text, kind, until: Date.now() + ms }; push(); };
 
@@ -77,7 +78,9 @@ function onDecision(e) {
     recent.unshift({ id: e.chest.id, type: e.chest.type, by: e.by, area: areas[e.chest.level], at: Date.now() }); recent.length = Math.min(recent.length, 12);
     say(`${e.by === 'gone' ? 'Already gone' : 'Found'}: ${e.chest.type}`, 'found');
   } else if (e.type === 'removed') { const i = recent.findIndex(r => r.id === e.chest.id); if (i >= 0) recent.splice(i, 1); say(`Not found any more: ${e.chest.type}`); }
-  save(); push(); if (e.type === 'found' || e.type === 'removed') site.soon();
+  else if (e.type === 'area') { const a = e.ids.filter(id => things.get(id).type === 'Aurylene').length, c = e.ids.length - a, n = (k, one) => k && `${k} ${one}${k === 1 ? '' : 's'}`; say(`${e.name} is finished: marked ${[n(c, 'chest'), n(a, 'Aurylene')].filter(Boolean).join(' and ')}`, 'found', 9000); }
+  else if (e.type === 'area-undone') { for (const id of e.ids) { const i = recent.findIndex(r => r.id === id); if (i >= 0) recent.splice(i, 1); } say(`Undone: ${e.name} is not marked as finished any more`); }
+  save(); push(); if (['found', 'removed', 'area', 'area-undone'].includes(e.type)) site.soon();
 }
 
 // ---------- SKPORT page: listen to its own connection ----------
@@ -190,8 +193,17 @@ async function onLook({ jpg, w, h, fight }) {
   reading = true; const t = Date.now(), { lines, error } = await reader.read(Buffer.from(jpg)); reading = false;
   if (error) { state.error = 'Text reader: ' + error; return; }
   state.error = null; state.readerMs = Date.now() - t;
-  const r = { ...split(lines, w, h), fight }; if (exploring(r.hud)) state.walkingAt = t; if (!settings.autoGone) r.hud = [];
+  const r = { ...split(lines, w, h), fight }; if (exploring(r.hud)) state.walkingAt = t; else lookForMap(t); if (!settings.autoGone) r.hud = [];
   tracker.reading(r, t); push();
+}
+
+// ---------- The game's own map ----------
+// It may be open whenever the walking view is not there. Then its area name and counters are read about once a second.
+const SIZES = [2, 2.5, 3]; let mapAt = 0, mapLooks = 0;
+function lookForMap(t) { if (!settings.autoArea || !state.game || !state.game.front || t - mapAt < 900) return; mapAt = t; capture.webContents.send('look-map', SIZES[mapLooks++ % SIZES.length]); }
+async function onMapLook({ jpg, w, h, size }) {
+  if (state.reader !== 'ready' || !settings.autoArea) return; const t = Date.now(), { lines, error } = await reader.read(Buffer.from(jpg)); if (error) return;
+  const done = counter.finished(split(lines, w, h, MAP, size), t, size); if (done) tracker.finish(done, Date.now());
 }
 
 // ---------- Full map ----------
@@ -290,7 +302,7 @@ function push() {
     const data = {
       ...state, website: { ...site.told(), front: site.front }, view: v && { ...v, area: { ...v.area, name: areas[v.area.id] || areas[v.here.map] || 'Unknown area' } }, ageMs: state.positionAt ? now - state.positionAt : null,
       guide: guideFor(v), show: settings.show, noteFor: v && v.next[0] ? { id: v.next[0].chest.id, name: v.next[0].chest.type, distance: v.next[0].distance, text: notes[v.next[0].chest.id] || '' } : null,
-      message: message && message.until > now ? message : null, badKeys, keys: settings.keys, zoom: settings.zoom, autoGone: settings.autoGone, update: updater && { ...updater.told(), on: settings.autoUpdate }, trustGone: tracker.canTrustGone(), recent,
+      message: message && message.until > now ? message : null, badKeys, keys: settings.keys, zoom: settings.zoom, autoGone: settings.autoGone, autoArea: settings.autoArea, update: updater && { ...updater.told(), on: settings.autoUpdate }, trustGone: tracker.canTrustGone(), recent,
       totals: ['map01', 'map02'].map(m => ({ name: areas[m], total: chests.filter(c => c.map === m).length, found: chests.filter(c => c.map === m && found.has(c.id)).length, aurylenes: { total: aurylenes.filter(c => c.map === m).length, found: aurylenes.filter(c => c.map === m && found.has(c.id)).length } })),
     };
     for (const w of [panel, hud]) if (w && !w.isDestroyed()) w.webContents.send('state', data);
@@ -318,7 +330,7 @@ app.whenReady().then(async () => {
 
   capture = new BrowserWindow({ show: false, webPreferences: web });
 
-  ipcMain.on('look', (_e, d) => onLook(d));
+  ipcMain.on('look', (_e, d) => onLook(d)); ipcMain.on('map-look', (_e, d) => onMapLook(d));
   ipcMain.on('capture-error', (_e, text) => { state.error = 'Screen capture: ' + text; push(); });
   ipcMain.on('picture', (_e, { name, jpg }) => {
     fs.writeFileSync(path.join(pictureDir, name + '.jpg'), Buffer.from(jpg));
@@ -334,6 +346,7 @@ app.whenReady().then(async () => {
   ipcMain.on('undo', (_e, id) => tracker.undo(Date.now(), id));
   ipcMain.on('move', (_e, on) => moveHud(on));
   ipcMain.on('auto-gone', (_e, on) => { settings.autoGone = on; save(); push(); });
+  ipcMain.on('auto-area', (_e, on) => { settings.autoArea = !!on; save(); push(); });
   ipcMain.on('show-kinds', (_e, change) => { for (const [k, on] of Object.entries(change)) if (k in KINDS) settings.show[k] = !!on; save(); push(); });
   ipcMain.on('note', (_e, { id, text }) => { if (!things.has(id)) return; const words = String(text).trim().slice(0, 300); if (words) notes[id] = words; else delete notes[id]; save(); push(); });
   ipcMain.on('map', () => DO.map()); ipcMain.on('map-close', () => closeMap());

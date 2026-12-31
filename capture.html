@@ -20,5 +20,10 @@ app.on('capture', async id => {
 });
 // A picture of the moment, kept beside each decision so mistakes can be looked at later.
 app.on('picture', async name => { if (!stream || !video.videoWidth) return; full.width = video.videoWidth; full.height = video.videoHeight; full.getContext('2d').drawImage(video, 0, 0); app.send('picture', { name, jpg: await bytes(full, 0.75) }); });
+// The game's map, only when asked for. The size changes from look to look, so the same misreading does not come twice.
+const sheet = new OffscreenCanvas(1, 1);
+async function lookAtMap(source, w, h, size) { drawParts(sheet, source, w, h, MAP, size); app.send('map-look', { jpg: await bytes(sheet, 0.92), w, h, size }); }
+app.on('look-map', size => { if (stream && video.videoWidth) lookAtMap(video, video.videoWidth, video.videoHeight, size); });
+app.on('look-map-at', async ({ url, size }) => { const i = new Image(); i.src = url; await i.decode(); await lookAtMap(i, i.naturalWidth, i.naturalHeight, size); }); // for tests
 app.on('look-at', async url => { const i = new Image(); i.src = url; await i.decode(); await look(i, i.naturalWidth, i.naturalHeight); }); // recorded pictures, for test/replay.js
 </script>

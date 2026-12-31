@@ -218,6 +218,13 @@ class Tracker {
   ask(options, why, t, reach = 12) { if (options.length) { this.asking = { options, why, t, reach }; this.tell({ type: 'ask', why, chests: options.map(o => o.chest) }); } }
 
   mark(chest, by, t, more = {}) { this.found.set(chest.id, { at: t, by }); this.last = { chest, by, t }; this.tell({ type: 'found', chest, by, ...more }); }
+  // An area the game's own map calls finished. It is one step, so one undo takes all of it back. What the player undid before stays undone.
+  finish({ name, kinds, ids }, t) {
+    const add = ids.filter(id => !this.found.has(id) && !this.memory.removed.includes(id)); if (!add.length) return 0;
+    for (const id of add) this.found.set(id, { at: t, by: 'area' });
+    if (this.asking && this.asking.options.some(o => add.includes(o.chest.id))) this.asking = null;
+    this.last = { ids: add, name, t }; this.tell({ type: 'area', name, kinds, ids: add }); return add.length;
+  }
   // Ticks made elsewhere, before or outside this app.
   import(ids, by, t) { const add = ids.filter(id => !this.found.has(id) && !this.memory.removed.includes(id)); for (const id of add) this.found.set(id, { at: t, by }); return add.length; }
   // Ticks from the player's website account. A new tick there is the player's word, so it also counts for something undone here before.
@@ -237,10 +244,11 @@ class Tracker {
   }
   all(at, reach) { return [...this.near(at, reach), ...this.near(at, reach, this.aurylenes)].sort((a, b) => a.distance - b.distance); }
   undo(t, id = null) {
-    const chest = id ? [this.byMap, this.aurylenes].flatMap(m => Object.values(m).flat()).find(c => c.id === id) : this.last && this.found.has(this.last.chest.id) ? this.last.chest : null;
+    if (!id && this.last && this.last.ids) { const { ids, name } = this.last, n = this.drop(ids); this.last = null; if (n) this.tell({ type: 'area-undone', name, ids }); return n ? { name } : null; }
+    const chest = id ? [this.byMap, this.aurylenes].flatMap(m => Object.values(m).flat()).find(c => c.id === id) : this.last && this.last.chest && this.found.has(this.last.chest.id) ? this.last.chest : null;
     if (!chest || !this.found.has(chest.id)) return null;
     this.learnWrong(chest.id);
-    this.unmark(chest, 'undone by you', t); if (this.last && this.last.chest.id === chest.id) this.last = null;
+    this.unmark(chest, 'undone by you', t); if (this.last && this.last.chest && this.last.chest.id === chest.id) this.last = null;
     return chest;
   }
 
