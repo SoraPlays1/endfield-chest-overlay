@@ -10,6 +10,7 @@
   #next { flex:1; padding:5px 10px 0; }
   .g { display:flex; gap:9px; align-items:center; height:40px; } .g canvas { width:24px; height:24px; flex:none; } .g div { flex:1; min-width:0; } .g p { display:flex; gap:6px; line-height:18px; white-space:nowrap; font-variant-numeric:tabular-nums; } .g p b { font-weight:600; flex:1; } .g p em { font-style:normal; color:var(--soft); }
   .g i { display:block; height:8px; margin-top:3px; background:rgba(255,255,255,.15); } .g u { display:block; height:100%; width:0; transition:width .5s; } .g.done span::after { content:' ✓'; }
+  #next:not(.tight) .solo .g { height:80px; gap:12px; } #next:not(.tight) .solo .g canvas { width:42px; height:42px; } #next:not(.tight) .solo .g p { font-size:17px; line-height:26px; } #next:not(.tight) .solo .g i { height:12px; margin-top:4px; } /* one bar alone takes the room of both */
   #next.tight #bars { display:flex; gap:14px; } #next.tight .g { flex:1; height:25px; gap:7px; } #next.tight .g canvas { width:18px; height:18px; } #next.tight .g p { font-size:12px; line-height:14px; } #next.tight .g p b { display:none; } #next.tight .g p em { margin-left:auto; } #next.tight .g i { height:5px; margin-top:2px; }
   #hint { display:flex; gap:9px; align-items:center; height:54px; margin-top:2px; padding:4px 6px; border:1px solid var(--line); background:#0b0c07; } #hint canvas { width:46px; height:46px; flex:none; } #hint div { min-width:0; line-height:1.25; } #hint b { display:block; font-weight:600; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } #hint span { white-space:pre-line; color:var(--soft); display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
   #full { flex:1; min-height:0; display:flex; flex-direction:column; padding:6px 10px 7px; gap:5px; } #full h2 { display:flex; justify-content:space-between; font-size:14px; font-weight:600; } #full h2 b { font-weight:600; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } #full h2 span { color:var(--y); font-weight:400; white-space:nowrap; padding-left:10px; } #full canvas { flex:1; min-height:0; width:100%; background:#0b0c07; } #full p { font-size:12.5px; line-height:1.32; color:#dedfd2; } #full p.note { color:#fff; border-left:2px solid var(--y); padding-left:7px; } #full ul { list-style:none; padding:0; display:flex; justify-content:space-between; font-variant-numeric:tabular-nums; } #full li b { color:#c997ff; }
@@ -25,7 +26,7 @@
 <script>
 const $ = id => document.getElementById(id), g = $('map').getContext('2d'), W = 594, H = 412;
 let s = null, tiles = null, shown = null, from = null, movedAt = 0, heading = 0;
-const pictures = new Map();
+const pictures = new Map(), rises = new Map(); // rises: which way the arrow by each icon points
 app.on('state', d => { s = d; const h = d.view && d.view.here;
   if (h && (!shown || shown.t !== h.t)) {
     const now = place(performance.now()); // glide from where the arrow is drawn now to the new place
@@ -63,23 +64,27 @@ function draw(t) {
   if (sealed) { // the three Sealing Aurylenes of the crate close by
     g.strokeStyle = 'rgba(255,255,255,.6)'; g.lineWidth = 2; g.setLineDash([6, 6]); for (const q of sealed.seals) { g.beginPath(); g.moveTo(X(sealed.x), Y(sealed.z)); g.lineTo(X(q[0]), Y(q[2])); g.stroke(); } g.setLineDash([]);
   }
-  const next = v.next[0], tint = next && KINDS[next.chest.type].color;
+  const next = v.next[0], tint = next && KINDS[next.chest.type].color, arrows = [];
+  const way = c => { const r = rise(c.y, v.here.y, rises.get(c.id)); if (rises.size > 2000) rises.clear(); rises.set(c.id, r); return r; }, metres = c => `${Math.round(Math.abs(c.y - v.here.y))} m`; // higher or lower than the player
   if (next) { // a straight line to the nearest one that is still to be found
     const x = X(next.chest.x), y = Y(next.chest.z); g.strokeStyle = tint; g.lineWidth = 3; g.setLineDash([10, 7]); g.beginPath(); g.moveTo(W / 2, H / 2); g.lineTo(x, y); g.stroke(); g.setLineDash([]);
     if (x < 14 || y < 14 || x > W - 14 || y > H - 14) { // off the map: an arrow at the edge
-      const dx = x - W / 2, dy = y - H / 2, k = Math.min((W / 2 - 16) / Math.abs(dx || 1e-6), (H / 2 - 16) / Math.abs(dy || 1e-6)); g.save(); g.translate(W / 2 + dx * k, H / 2 + dy * k); g.rotate(Math.atan2(dy, dx)); g.fillStyle = tint; g.beginPath(); g.moveTo(13, 0); g.lineTo(-9, -11); g.lineTo(-9, 11); g.fill(); g.restore(); }
+      const dx = x - W / 2, dy = y - H / 2, k = Math.min((W / 2 - 16) / Math.abs(dx || 1e-6), (H / 2 - 16) / Math.abs(dy || 1e-6)); g.save(); g.translate(W / 2 + dx * k, H / 2 + dy * k); g.rotate(Math.atan2(dy, dx)); g.fillStyle = tint; g.beginPath(); g.moveTo(13, 0); g.lineTo(-9, -11); g.lineTo(-9, 11); g.fill(); g.restore();
+      const r = way(next.chest), long = Math.hypot(dx, dy), ex = W / 2 + dx * k - 78 * dx / long, ey = H / 2 + dy * k - 34 * dy / long; if (r) arrows.push([r, Math.max(50, Math.min(W - 50, ex)), Math.max(18, Math.min(H - 18, ey)), 24, metres(next.chest)]); }
   }
   for (const c of v.around) { const x = X(c.x), y = Y(c.z); if (x < -20 || y < -20 || x > W + 20 || y > H + 20) continue;
     if (c.found) { g.globalAlpha = 0.7; drawIcon(g, 'Ticks', x, y, 24); g.globalAlpha = 1; continue; }
-    const size = next && next.chest.id === c.id ? 44 : 34; drawIcon(g, c.type, x, y, size);
+    const near = next && next.chest.id === c.id, size = near ? 44 : 34, r = way(c); drawIcon(g, c.type, x, y, size);
+    if (r) { const s = near ? 24 : 20, up = y - size / 2 - s / 2 - 3, down = y + size / 2 + s / 2 + 3; arrows.push([r, x, r > 0 ? Math.max(s / 2 + 2, up) : Math.min(H - s / 2 - 2, down), s, near ? metres(c) : '']); } // an arrow up stands above the icon, one down below it
     if (c.answer) { g.beginPath(); g.arc(x + size * 0.46, y - size * 0.42, 6, 0, 7); g.fillStyle = '#fff'; g.fill(); g.lineWidth = 2.5; g.strokeStyle = '#12130c'; g.stroke(); } } // its puzzle solution is known
   if (sealed) sealed.seals.forEach((q, i) => { const x = Math.max(16, Math.min(W - 16, X(q[0]))), y = Math.max(16, Math.min(H - 16, Y(q[2]))); g.beginPath(); g.arc(x, y, 14, 0, 7); g.fillStyle = '#fff'; g.fill(); g.lineWidth = 5; g.strokeStyle = '#8a3ff0'; g.stroke(); g.fillStyle = '#12130c'; g.font = "700 20px Bahnschrift,'Segoe UI',sans-serif"; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(i + 1, x, y + 1); });
+  for (const a of arrows) drawRise(g, ...a);
   g.save(); g.translate(W / 2, H / 2); g.rotate(heading); g.fillStyle = '#fff'; g.strokeStyle = '#12130c'; g.lineWidth = 4; g.beginPath(); g.moveTo(0, -17); g.lineTo(12, 13); g.lineTo(0, 6); g.lineTo(-12, 13); g.closePath(); g.stroke(); g.fill(); g.restore();
 }
 requestAnimationFrame(draw);
 
-const height = m => Math.abs(m) < 3 ? 'level' : `${m > 0 ? '↑' : '↓'} ${Math.round(Math.abs(m))} m`;
-const icon = kind => { const c = document.createElement('canvas'); c.width = c.height = 36; drawIcon(c.getContext('2d'), kind, 18, 18, 31); return c; };
+const height = m => Math.abs(m) < FLOOR ? 'level' : `${m > 0 ? '↑' : '↓'} ${Math.round(Math.abs(m))} m`;
+const icon = kind => { const c = document.createElement('canvas'); c.width = c.height = 84; drawIcon(c.getContext('2d'), kind, 42, 42, 72); return c; };
 // ---------- Puzzle solutions ----------
 let pictured = '';
 function solution() {
@@ -111,6 +116,7 @@ function progress(v) {
   const now = v ? { chests: CHESTS.some(k => s.show[k] !== false) && v.area, aurylenes: s.show.Aurylene !== false && v.area.aurylenes } : {};
   for (const [k, d] of Object.entries(BARS)) { const n = now[k]; d.hidden = !n || !n.total; if (d.hidden) continue; const share = n.found / n.total;
     d.querySelector('span').textContent = `${n.found} of ${n.total}`; d.querySelector('em').textContent = Math.floor(100 * share) + '%'; d.querySelector('u').style.width = 100 * share + '%'; d.classList.toggle('done', n.found === n.total); }
+  $('bars').classList.toggle('solo', Object.values(BARS).filter(d => !d.hidden).length === 1);
 }
 function text() {
   document.body.classList.toggle('grab', !!s.grab);

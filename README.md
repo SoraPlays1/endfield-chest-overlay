@@ -1,6 +1,6 @@
 # Endfield Chest Overlay
 
-A mini-map that sits on top of Arknights: Endfield. It shows the chests and Aurylenes around you, and marks them as found when you get them.
+A mini-map that sits on top of Arknights: Endfield. It shows the chests around you, whether they are above or below you, and marks them as found when you get them. Aurylenes too, if you want.
 
 **All map data comes from [endfieldtools.dev](https://endfieldtools.dev/interactive-map/), made by Trakan:** the chest and Aurylene positions, the puzzle answers and the map pictures. This app would not exist without that site. If you like it, please visit and support them, for example on their [Discord](https://discord.gg/sB8wp3tZ4m).
 
@@ -8,14 +8,16 @@ This is an unofficial fan project. It is not made by or connected to endfieldtoo
 
 | In the game | A puzzle solution |
 | --- | --- |
-| ![The panel with the mini-map and two progress bars](docs/panel.png) | ![The panel showing where the three Sealing Aurylenes are](docs/solution.png) |
+| ![The panel with everything switched on: the mini-map, arrows for higher and lower, and two progress bars](docs/panel.png) | ![The panel showing where the three Sealing Aurylenes are](docs/solution.png) |
 
 ![The full map](docs/full-map.png)
 
 ## What it does
 
-- Shows 1,012 chests and 421 Aurylenes on a mini-map that follows you, with progress bars for the area you are in.
-- Marks a chest or Aurylene as found when you get it.
+- Shows 984 chests on a mini-map that follows you, with a progress bar for the area you are in.
+- Shows an arrow by everything that is at least 3 metres higher (↑) or lower (↓) than you, and says how many metres for the nearest one.
+- Can show 421 Aurylenes and 28 Gear Template Crates as well. Both are off at first. Switch them on in the app, under "Show on the map".
+- Marks a chest as found when you open it.
 - Notices when one is already gone and marks that too.
 - Shows puzzle solutions when they are known. If there is none, it says so.
 - Opens a full map over the game with one key.
@@ -47,7 +49,7 @@ Until you have opened one chest, the app asks before it marks a chest that is al
 
 ### Already played a lot?
 
-Open the map in the game and look at each area you have finished for a few seconds. The game counts Aurylenes and crates at the bottom of its map. When it says all of them are collected, such as 43/43 and 107/107, the app marks the whole area. Unfinished areas are left alone, because the game does not say which ones are missing. One press of the undo key takes an area back.
+Open the map in the game and look at each area you have finished for a few seconds. The game counts what you collected at the bottom of its map. When it says all of them are collected, such as 43/43 and 107/107, the app marks the whole area. Unfinished areas are left alone, because the game does not say which ones are missing. One press of the undo key takes an area back.
 
 ## Keys
 

@@ -1,5 +1,6 @@
 // The overlay's decisions, with no Electron in here so they can be tested on their own.
 // The rules come from the in-game test of 31 Dec 2026.
+const { CHESTS } = require('./icons');
 
 // ---------- Live position (SKPORT's live message) ----------
 function readPosition(text) {
@@ -56,6 +57,7 @@ class Tracker {
     this.memory = Object.assign({ promptBefore: 0, noPromptBefore: 0, notGone: [], removed: [], goneWrong: 0, auryleneWrong: 0 }, memory);
     this.trail = []; this.opens = []; this.lastCard = -1e9; this.amount = { value: null, first: 0, last: -1e9, used: false };
     this.dwell = null; this.prompts = []; this.asking = null;
+    this.quiet = () => false; // quiet(kind): the player does not want to hear about this kind. It is still marked when that is clear, but without a word and without a question.
   }
 
   position(p, t) {
@@ -103,7 +105,7 @@ class Tracker {
     if (auryleneGained(r.list)) { if (t - p.last > 3000) Object.assign(p, { seen: 0, first: t, used: false }); p.last = t; if (++p.seen >= 2 && !p.used) { p.used = true; this.picking = p.first; } }
     if (this.picking !== null && this.pickedUp(this.picking, t, here)) this.picking = null;
     this.checkGone(r, t, here, text); this.checkAurylenes(r, t, here, text);
-    const q = this.asking; if (q) { q.options = q.options.filter(o => !this.found.has(o.chest.id)); if (!q.options.length || (here && (t - q.t > 30000 || !q.options.some(o => far(o.chest, here) < q.reach)))) this.asking = null; }
+    const q = this.asking; if (q) { q.options = q.options.filter(o => !this.found.has(o.chest.id)); if (!q.options.length || this.quiet(q.options[0].chest.type) || (here && (t - q.t > 30000 || !q.options.some(o => far(o.chest, here) < q.reach)))) this.asking = null; }
   }
 
   open(t, at, amount) {
@@ -179,7 +181,7 @@ class Tracker {
     if (!exploring(r.hud)) { if (!this.dwell || ++this.dwell.blind > 2) stop(); return; } // a moment's misread only pauses the check
     const next = this.near(here, GONE_REACH).find(n => !this.found.has(n.chest.id));
     if (!next || next.chest.type === 'Sealed Crate' || this.memory.notGone.includes(next.chest.id)) return stop();
-    if (!this.dwell || this.dwell.id !== next.chest.id) this.dwell = { id: next.chest.id, since: t, looks: 0, blind: 0, done: false };
+    if (!this.dwell || this.dwell.id !== next.chest.id) this.dwell = { id: next.chest.id, type: next.chest.type, since: t, looks: 0, blind: 0, done: false };
     const d = this.dwell; d.looks++; d.blind = 0;
     if (d.done || d.looks < GONE_LOOKS || t - d.since < GONE_MS) return;
     d.done = true;
@@ -195,7 +197,7 @@ class Tracker {
     const settle = (n, how) => {
       if (this.found.has(n.chest.id) || this.undone(n.chest.id)) return;
       if (!n.chest.puzzle && this.canTrustAurylenes()) this.mark(n.chest, 'gone', t, { how, side: +n.side.toFixed(2), height: +n.height.toFixed(2) });
-      else if (here && !this.asking && !this.askedFor.has(n.chest.id) && far(n.chest, here) < 10) { this.askedFor.add(n.chest.id); this.ask([n], 'gone', t); }
+      else if (here && !this.asking && !this.quiet(n.chest.type) && !this.askedFor.has(n.chest.id) && far(n.chest, here) < 10) { this.askedFor.add(n.chest.id); this.ask([n], 'gone', t); }
     };
     for (const [id, n] of this.touches) {
       if (t - n.t < TOUCH.wait && !this.found.has(id)) continue; // the text may still come
@@ -215,29 +217,31 @@ class Tracker {
   undone(id) { return this.memory.notGone.includes(id) || this.memory.removed.includes(id); }
   canTrustAurylenes() { return this.memory.auryleneWrong < 2; }
 
-  ask(options, why, t, reach = 12) { if (options.length) { this.asking = { options, why, t, reach }; this.tell({ type: 'ask', why, chests: options.map(o => o.chest) }); } }
+  // The first one is what the key would mark. If the player does not want to hear about that kind, there is no question: about the next one it would be misleading.
+  ask(options, why, t, reach = 12) { if (options.length && !this.quiet(options[0].chest.type)) { this.asking = { options, why, t, reach }; this.tell({ type: 'ask', why, chests: options.map(o => o.chest) }); } }
 
-  mark(chest, by, t, more = {}) { this.found.set(chest.id, { at: t, by }); this.last = { chest, by, t }; this.tell({ type: 'found', chest, by, ...more }); }
+  mark(chest, by, t, more = {}) { const quiet = by !== 'you' && this.quiet(chest.type); this.found.set(chest.id, { at: t, by }); if (!quiet) this.last = { chest, by, t }; this.tell({ type: 'found', chest, by, ...(quiet && { quiet }), ...more }); } // undo is for what the player was told
   // An area the game's own map calls finished. It is one step, so one undo takes all of it back. What the player undid before stays undone.
   finish({ name, kinds, ids }, t) {
     const add = ids.filter(id => !this.found.has(id) && !this.memory.removed.includes(id)); if (!add.length) return 0;
     for (const id of add) this.found.set(id, { at: t, by: 'area' });
     if (this.asking && this.asking.options.some(o => add.includes(o.chest.id))) this.asking = null;
-    this.last = { ids: add, name, t }; this.tell({ type: 'area', name, kinds, ids: add }); return add.length;
+    const quiet = add.every(id => this.quiet(this.typeOf(id))); if (!quiet) this.last = { ids: add, name, t }; this.tell({ type: 'area', name, kinds, ids: add, ...(quiet && { quiet }) }); return add.length;
   }
+  typeOf(id) { this.types ??= new Map([this.byMap, this.aurylenes].flatMap(m => Object.values(m).flat()).map(c => [c.id, c.type])); return this.types.get(id); }
   // Ticks made elsewhere, before or outside this app.
   import(ids, by, t) { const add = ids.filter(id => !this.found.has(id) && !this.memory.removed.includes(id)); for (const id of add) this.found.set(id, { at: t, by }); return add.length; }
   // Ticks from the player's website account. A new tick there is the player's word, so it also counts for something undone here before.
   adopt(ids, by, t) { const add = ids.filter(id => !this.found.has(id)); for (const id of add) this.found.set(id, { at: t, by }); this.memory.removed = this.memory.removed.filter(id => !ids.includes(id)); return add.length; }
   drop(ids) { const gone = ids.filter(id => this.found.has(id)); for (const id of gone) { this.learnWrong(id); this.found.delete(id); } return gone.length; }
   learnWrong(id) { for (const list of [this.found.get(id).by === 'gone' && this.memory.notGone, this.memory.removed]) if (list && !list.includes(id)) list.push(id); } // never guess it gone again, never import it again
-  unmark(chest, why, t) { this.found.delete(chest.id); this.tell({ type: 'removed', chest, why }); }
+  unmark(chest, why, t) { this.found.delete(chest.id); this.tell({ type: 'removed', chest, why, ...(why !== 'undone by you' && this.quiet(chest.type) && { quiet: true }) }); }
 
   // ---------- Keys ----------
   // show(kind): whether the player wants to see this kind. What is hidden is never marked by the key.
   confirm(t, show = () => true) {
     const here = this.live(t);
-    const pick = this.asking ? this.asking.options[0] : here && this.all(here, 12).find(n => !this.found.has(n.chest.id) && show(n.chest.type));
+    const pick = this.asking && show(this.asking.options[0].chest.type) ? this.asking.options[0] : here && this.all(here, 12).find(n => !this.found.has(n.chest.id) && show(n.chest.type));
     this.asking = null;
     if (!pick) return null;
     this.mark(pick.chest, 'you', t); return pick.chest;
@@ -258,11 +262,11 @@ class Tracker {
     let here = this.live(t); if (!here) return null;
     if (me && me.map === here.map) here = { ...here, x: me.x, z: me.z };
     const all = this.all(here).filter(n => show(n.chest.type)), left = all.filter(n => !this.found.has(n.chest.id)), has = c => this.found.has(c.id);
-    const area = (this.byMap[here.map] || []).filter(c => c.level === here.level), aurylenes = (this.aurylenes[here.map] || []).filter(c => c.level === here.level), kinds = {};
-    for (const c of [...area, ...aurylenes]) { const k = kinds[c.type] ??= { total: 0, found: 0 }; k.total++; if (has(c)) k.found++; }
+    const crates = (this.byMap[here.map] || []).filter(c => c.level === here.level), area = crates.filter(c => CHESTS.includes(c.type)), aurylenes = (this.aurylenes[here.map] || []).filter(c => c.level === here.level), kinds = {};
+    for (const c of [...crates, ...aurylenes]) { const k = kinds[c.type] ??= { total: 0, found: 0 }; k.total++; if (has(c)) k.found++; }
     return {
-      here, next: left.filter(n => !skipped.has(n.chest.id)).slice(0, 3), around: all.filter(n => n.distance < 140 && (!has(n.chest) || show('Ticks'))).map(n => ({ x: n.chest.x, z: n.chest.z, id: n.chest.id, type: n.chest.type, found: has(n.chest) })),
-      area: { id: here.level, total: area.length, found: area.filter(has).length, aurylenes: { total: aurylenes.length, found: aurylenes.filter(has).length }, kinds }, checking: this.dwell && !this.dwell.done && this.dwell.looks >= 2 ? 'chest' : this.stay && !this.stay.done && this.stay.looks >= 3 ? 'Aurylene' : null, asking: this.asking && { why: this.asking.why, chest: this.asking.options[0].chest },
+      here, next: left.filter(n => !skipped.has(n.chest.id)).slice(0, 3), around: all.filter(n => n.distance < 140 && (!has(n.chest) || show('Ticks'))).map(n => ({ x: n.chest.x, y: n.chest.y, z: n.chest.z, id: n.chest.id, type: n.chest.type, found: has(n.chest) })),
+      area: { id: here.level, total: area.length, found: area.filter(has).length, aurylenes: { total: aurylenes.length, found: aurylenes.filter(has).length }, kinds }, checking: this.dwell && !this.dwell.done && this.dwell.looks >= 2 && show(this.dwell.type) ? 'chest' : this.stay && !this.stay.done && this.stay.looks >= 3 && show('Aurylene') ? 'Aurylene' : null, asking: this.asking && show(this.asking.options[0].chest.type) && { why: this.asking.why, chest: this.asking.options[0].chest },
     };
   }
 }

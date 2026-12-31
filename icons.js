@@ -11,7 +11,9 @@ const KINDS = {
   Fog: { many: 'Optical Fogs', color: '#cfd8e6', shape: 'fog' },
   Ticks: { many: 'Ticks where I already have it', color: '#ffffff', shape: 'tick' },
 };
-const CHESTS = Object.keys(KINDS).filter(k => ['chest', 'crate'].includes(KINDS[k].shape));
+// What counts as a chest, as in the game: there Gear Template Crates have a count of their own.
+const CHESTS = Object.keys(KINDS).filter(k => ['chest', 'crate'].includes(KINDS[k].shape) && k !== 'Gear Template Crate');
+const EXTRAS = ['Aurylene', 'Gear Template Crate']; // off until the player switches them on
 const INK = '#12130c';
 // Draws an icon with its middle at x,y; `size` is its full width. A dark edge keeps it readable on any ground.
 function drawIcon(g, kind, x, y, size) {
@@ -36,4 +38,14 @@ function drawIcon(g, kind, x, y, size) {
   } else { g.strokeStyle = INK; g.lineWidth = 6; const v = () => { g.beginPath(); g.moveTo(5, 12); g.lineTo(10, 17.5); g.lineTo(19.5, 6); g.stroke(); }; v(); g.strokeStyle = color; g.lineWidth = 3; v(); }
   g.restore();
 }
-if (typeof module !== 'undefined') module.exports = { KINDS, CHESTS, drawIcon };
+const FLOOR = 3; // metres. The game's position is exact in height (within 0.4 m at every chest opened so far), so less than this is the same floor.
+// 1 = above the player, -1 = below, 0 = the same floor or not known. `was` keeps an arrow from flickering right at the limit.
+const rise = (y, own, was = 0) => { const m = y - own; return Number.isFinite(m) && Math.abs(m) >= (was ? FLOOR - 1 : FLOOR) ? Math.sign(m) : 0; };
+// An arrow up or down with its middle at x,y; `size` is its height. With `text` beside it, the two together are in the middle.
+function drawRise(g, way, x, y, size, text = '') {
+  const u = size / 20; g.save(); g.lineJoin = 'round'; g.font = `700 ${Math.round(size * 1.05)}px Bahnschrift,'Segoe UI',sans-serif`; g.textAlign = 'left'; g.textBaseline = 'middle'; const wide = text ? g.measureText(text).width + 6 * u : 0;
+  g.translate(x - wide / 2, y); g.strokeStyle = INK; g.fillStyle = '#fff';
+  if (text) { g.lineWidth = 5 * u; g.strokeText(text, 14 * u, u); g.fillText(text, 14 * u, u); }
+  g.scale(u, -u * way); g.beginPath(); g.moveTo(0, 10); g.lineTo(9, 0); g.lineTo(3.6, 0); g.lineTo(3.6, -10); g.lineTo(-3.6, -10); g.lineTo(-3.6, 0); g.lineTo(-9, 0); g.closePath(); g.lineWidth = 5; g.stroke(); g.fill(); g.restore();
+}
+if (typeof module !== 'undefined') module.exports = { KINDS, CHESTS, EXTRAS, FLOOR, rise, drawIcon, drawRise };

@@ -8,7 +8,8 @@
   .r { display:flex; gap:10px; align-items:center; padding:6px 0; border-top:1px solid #2c2e20; } .r div { flex:1; min-width:0; } .r small { color:#b9bba8; display:block; }
   kbd { font:inherit; background:#2c2e20; padding:0 6px; } table { width:100%; border-collapse:collapse; } td { padding:3px 0; color:#b9bba8; } td:last-child { width:132px; text-align:right; } td button { min-width:112px; } td button.wait { background:#f4e409; color:#14150d; } td button.bad { outline:1px solid #ff7a59; } #kn { margin-bottom:6px; } #kn.warn { color:#ff9d84; } #kb { margin-top:8px; }
   label { display:flex; gap:8px; align-items:flex-start; margin:10px 0; } input { accent-color:#f4e409; margin-top:4px; } .b { display:flex; gap:8px; flex-wrap:wrap; }
-  #kinds label { margin:0; padding:5px 0; align-items:center; border-top:1px solid #2c2e20; cursor:pointer; } #kinds input { margin:0; width:16px; height:16px; } #kinds canvas { width:24px; height:24px; flex:none; } #kinds span { flex:1; } #kinds small { color:#b9bba8; font-variant-numeric:tabular-nums; } #kinds .off canvas, #kinds .off span { opacity:.45; }
+  .k { margin:0; padding:5px 0; align-items:center; border-top:1px solid #2c2e20; cursor:pointer; } .k input { margin:0; width:16px; height:16px; } .k canvas { width:24px; height:24px; flex:none; } .k span { flex:1; } .k small { color:#b9bba8; font-variant-numeric:tabular-nums; } .k.off canvas, .k.off span { opacity:.45; }
+  #extra input { appearance:none; order:9; width:44px; height:24px; background:#3a3c2a; position:relative; cursor:pointer; } #extra input::after { content:''; position:absolute; left:3px; top:3px; width:18px; height:18px; background:#efefe4; transition:left .15s; } #extra input:checked { background:#f4e409; } #extra input:checked::after { left:23px; background:#14150d; } #extra input:focus-visible { outline:2px solid #fff; } #extra .off canvas, #extra .off span { opacity:1; } p.t { margin:4px 0 12px; }
   .tabs { display:flex; margin:0 0 14px; } .tabs button { flex:1; background:#2c2e20; color:#efefe4; border-bottom:3px solid #2c2e20; } .tabs button[aria-selected=true] { border-color:#f4e409; background:#1d1f14; } #wb { margin-top:8px; } #wb:empty { display:none; }
   .b.t { margin:0 0 8px; } textarea { width:100%; height:58px; resize:vertical; font:inherit; color:#efefe4; background:#0f100a; border:1px solid #3a3c2a; padding:6px 8px; } textarea:focus-visible { outline:2px solid #f4e409; } #nf { margin-bottom:6px; } #ns { margin-top:6px; }
 </style>
@@ -19,12 +20,12 @@
 <div class="s" id="c"><i></i><div><b>Marking chests</b><p></p></div></div>
 <div class="s" id="w"><i></i><div><b>Website ticks</b><p></p><div class="b" id="wb"></div></div></div>
 <div class="s" id="u" hidden><i></i><div><b>This app</b><p></p><div class="b" id="ub"></div></div></div>
-<h2>Show on the map</h2><div class="b t"><button class="q" data-only="all">Everything</button><button class="q" data-only="chests">Only chests</button><button class="q" data-only="aurylenes">Only Aurylenes</button></div><div id="kinds"></div><p id="kl"></p>
+<h2>Show on the map</h2><div id="extra"></div><p class="t">Off means: not on the map, not counted and no questions about them.</p><div class="b t"><button class="q" data-only="all">Everything</button><button class="q" data-only="chests">Only chests</button><button class="q" data-only="aurylenes">Only Aurylenes</button></div><div id="kinds"></div><p id="kl"></p>
 <h2>Found so far</h2><div id="tot"></div>
 <h2>Just marked</h2><div id="rec"></div>
 <h2>Your own note</h2><p id="nf"></p><textarea id="nt" maxlength="300" placeholder="For example: jump down from the roof"></textarea><div class="b"><button class="q" id="ns">Save note</button></div>
 <h2>Panel and full map</h2><div class="b"><button id="fm">Open the full map</button><button class="q" id="mv"></button><button class="q" id="sh"></button><button class="q" id="pb">Put it back</button><button class="q" id="fo">Open progress folder</button></div>
-<label><input type="checkbox" id="ag"><span>Mark a chest or Aurylene as found when I'm at its spot and it's already gone</span></label>
+<label><input type="checkbox" id="ag"><span>Mark something as found when I'm at its spot and it's already gone</span></label>
 <label><input type="checkbox" id="aa"><span>Mark a whole area when the game's own map says it is finished</span></label>
 <p>New here? Open the map in the game and look at each area you have finished for a few seconds.</p>
 <label id="aul" hidden><input type="checkbox" id="au"><span>Keep this app up to date by itself</span></label>
@@ -42,8 +43,8 @@ app.on('state', s => {
   set('b', s.game ? 'ok' : '', !s.game ? 'Not running yet.' : s.unseen ? 'Running, but the panel cannot be drawn over it. In the game\'s display settings, choose a borderless window.' : s.hidden ? `Running. You hid the panel. Press ${label(s.keys.show)} in the game, or Show the panel below.` : 'Running. The panel shows while the game is in front.');
   if (s.unseen || s.hidden) $('b').className = 's bad';
   set('c', s.error || s.badKeys.length ? 'bad' : s.capturing && s.reader === 'ready' ? 'ok' : '', s.error || (s.badKeys.length ? `Another program uses ${s.badKeys.map(a => label(s.keys[a])).join(', ')}. Choose another key below.` : s.capturing && s.reader === 'ready' ? (s.trustGone || !s.autoGone ? 'Watching the game.' : 'Watching the game. Open one chest first: until then it asks before marking a chest that is already gone.') : 'Starts with the game.'));
-  $('tot').replaceChildren(...s.totals.map(t => line(t.name, `${t.found} of ${t.total} chests, ${Math.floor(100 * t.found / t.total)}%. ${t.aurylenes.found} of ${t.aurylenes.total} Aurylenes.`)));
-  $('rec').replaceChildren(...(s.recent.length ? s.recent.map(r => { const l = line(r.type, `${why[r.by] || r.by}, ${r.area}`), b = document.createElement('button'); b.className = 'q'; b.textContent = 'Undo'; b.onclick = () => app.send('undo', r.id); l.append(b); return l; }) : [line('Nothing yet', 'Chests and Aurylenes show up here as you get them.')]));
+  $('tot').replaceChildren(...s.totals.map(t => line(t.name, `${t.found} of ${t.total} chests, ${Math.floor(100 * t.found / t.total)}%.${t.aurylenes ? ` ${t.aurylenes.found} of ${t.aurylenes.total} Aurylenes.` : ''}`)));
+  $('rec').replaceChildren(...(s.recent.length ? s.recent.map(r => { const l = line(r.type, `${why[r.by] || r.by}, ${r.area}`), b = document.createElement('button'); b.className = 'q'; b.textContent = 'Undo'; b.onclick = () => app.send('undo', r.id); l.append(b); return l; }) : [line('Nothing yet', 'What you find shows up here.')]));
   drawWebsite(s.website); drawKinds(s); drawNote(s.noteFor); keys = s.keys; bad = s.badKeys; drawKeys(); $('sh').textContent = s.hidden ? 'Show the panel' : 'Hide the panel';
   $('mv').textContent = moving ? 'Done' : 'Move the panel'; $('ag').checked = s.autoGone; $('aa').checked = s.autoArea; drawUpdate(s.update);
 });
@@ -72,11 +73,12 @@ function drawUpdate(u) {
 function line(a, b) { const l = document.createElement('div'), d = document.createElement('div'), m = document.createElement('small'); l.className = 'r'; d.textContent = a; m.textContent = b; d.append(m); l.append(d); return l; }
 // ---------- What shows on the map; the list is the legend too ----------
 const boxes = {};
-for (const [kind, { many }] of Object.entries(KINDS)) { const l = document.createElement('label'), i = document.createElement('input'), c = document.createElement('canvas'), t = document.createElement('span'), n = document.createElement('small');
-  i.type = 'checkbox'; i.dataset.kind = kind; i.onchange = () => app.send('show-kinds', { [kind]: i.checked }); c.width = c.height = 48; drawIcon(c.getContext('2d'), kind, 24, 24, 40); t.textContent = many; l.append(i, c, t, n); $('kinds').append(l); boxes[kind] = { l, i, n }; }
+for (const [kind, { many }] of Object.entries(KINDS)) { const l = document.createElement('label'), i = document.createElement('input'), c = document.createElement('canvas'), t = document.createElement('span'), n = document.createElement('small'); l.className = 'k';
+  i.type = 'checkbox'; i.dataset.kind = kind; i.onchange = () => app.send('show-kinds', { [kind]: i.checked }); c.width = c.height = 48; drawIcon(c.getContext('2d'), kind, 24, 24, 40); t.textContent = many; l.append(i, c, t, n); $(EXTRAS.includes(kind) ? 'extra' : 'kinds').append(l); boxes[kind] = { l, i, n }; }
+$('extra').append(...EXTRAS.map(k => boxes[k].l));
 function drawKinds(s) {
-  const here = s.view && s.view.area; for (const [kind, { l, i, n }] of Object.entries(boxes)) { const on = s.show[kind] !== false, k = here && here.kinds[kind]; i.checked = on; l.classList.toggle('off', !on); n.textContent = k ? `${k.found} of ${k.total}` : ''; }
-  $('kl').textContent = (here ? `The numbers are for ${here.name}. ` : '') + 'A white dot on an icon means its puzzle solution is known.';
+  const here = s.view && s.view.area; for (const [kind, { l, i, n }] of Object.entries(boxes)) { const on = s.show[kind] !== false, k = here && here.kinds[kind]; i.checked = on; l.classList.toggle('off', !on); n.textContent = k && (on || !EXTRAS.includes(kind)) ? `${k.found} of ${k.total}` : ''; }
+  $('kl').textContent = (here ? `The numbers are for ${here.name}. ` : '') + 'An arrow by an icon means it is higher or lower than you. A white dot means its puzzle solution is known.';
 }
 for (const b of document.querySelectorAll('[data-only]')) b.onclick = () => app.send('show-kinds', Object.fromEntries(Object.keys(KINDS).filter(k => k !== 'Ticks').map(k => [k, b.dataset.only === 'all' || (b.dataset.only === 'chests' ? CHESTS.includes(k) : k === 'Aurylene')])));
 // ---------- Your own note. While you type it stays with the same chest, also when you walk on ----------

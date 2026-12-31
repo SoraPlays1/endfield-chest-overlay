@@ -6,7 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const { readPosition, exploring, far, Tracker } = require('./core');
 const KEYS = require('./keys');
-const { KINDS, CHESTS } = require('./icons');
+const { KINDS, CHESTS, EXTRAS } = require('./icons');
 const { Guide } = require('./guide');
 const { split, MAP } = require('./parts');
 const { Website } = require('./website');
@@ -48,7 +48,8 @@ function load() {
 }
 const saved = load(), settings = Object.assign({ autoGone: true, autoArea: true, autoUpdate: true, hud: null, zoom: 1 }, saved.settings);
 settings.keys = { ...KEYS.defaults(), ...settings.keys };
-settings.show = { ...Object.fromEntries(Object.keys(KINDS).map(k => [k, true])), ...settings.show }; // what the player wants on the map
+settings.show = { ...Object.fromEntries(Object.keys(KINDS).map(k => [k, !EXTRAS.includes(k)])), ...settings.show }; // what the player wants on the map
+if (!settings.extras) { if (CHESTS.some(k => settings.show[k])) for (const k of EXTRAS) settings.show[k] = false; settings.extras = true; } // up to 1.1.0 these were on for everybody: off once, except for somebody who had chosen only them
 const notes = saved.notes || {}; // the player's own words, by chest
 const found = new Map(Object.entries(saved.found));
 function save() {
@@ -65,7 +66,8 @@ const skipped = new Set(), recent = [];
 let updater = null, panel, hud, full, capture, mapView, site, reader, message = null, keysOn = false, badKeys = [];
 const things = new Map([...chests, ...aurylenes].map(c => [c.id, c])), all = [...things.values()];
 const tracker = new Tracker(chests, found, onDecision, saved.memory, aurylenes), guide = new Guide(solutions), counter = new Counter(all, areas);
-const shows = kind => settings.show[kind] !== false, wanted = (id, kind) => !found.has(id) && shows(things.has(id) ? things.get(id).type : kind === 'fog' ? 'Fog' : 'Puzzle');
+const shows = kind => settings.show[kind] !== false; tracker.quiet = kind => !shows(kind);
+const wanted = (id, kind) => !found.has(id) && shows(things.has(id) ? things.get(id).type : kind === 'fog' ? 'Fog' : 'Puzzle');
 const say = (text, kind = 'info', ms = 6000) => { message = { text, kind, until: Date.now() + ms }; push(); };
 
 function onDecision(e) {
@@ -75,10 +77,12 @@ function onDecision(e) {
   note({ ...e, chest: e.chest && e.chest.id, chests: e.chests && e.chests.map(c => c.id), memory: undefined, at, picture: pictured ? pic + '.jpg' : undefined });
   if (pictured && capture) capture.webContents.send('picture', pic);
   if (e.type === 'found') {
-    recent.unshift({ id: e.chest.id, type: e.chest.type, by: e.by, area: areas[e.chest.level], at: Date.now() }); recent.length = Math.min(recent.length, 12);
-    say(`${e.by === 'gone' ? 'Already gone' : 'Found'}: ${e.chest.type}`, 'found');
-  } else if (e.type === 'removed') { const i = recent.findIndex(r => r.id === e.chest.id); if (i >= 0) recent.splice(i, 1); say(`Not found any more: ${e.chest.type}`); }
-  else if (e.type === 'area') { const a = e.ids.filter(id => things.get(id).type === 'Aurylene').length, c = e.ids.length - a, n = (k, one) => k && `${k} ${one}${k === 1 ? '' : 's'}`; say(`${e.name} is finished: marked ${[n(c, 'chest'), n(a, 'Aurylene')].filter(Boolean).join(' and ')}`, 'found', 9000); }
+    recent.unshift({ id: e.chest.id, type: e.chest.type, by: e.by, area: areas[e.chest.level], at: Date.now() }); recent.length = Math.min(recent.length, 60);
+    if (!e.quiet) say(`${e.by === 'gone' ? 'Already gone' : 'Found'}: ${e.chest.type}`, 'found');
+  } else if (e.type === 'removed') { const i = recent.findIndex(r => r.id === e.chest.id); if (i >= 0) recent.splice(i, 1); if (!e.quiet) say(`Not found any more: ${e.chest.type}`); }
+  else if (e.type === 'area' && !e.quiet) { // only what the player wants to hear about
+    const n = (one, is) => { const k = e.ids.filter(id => is(things.get(id).type) && shows(things.get(id).type)).length; return k && `${k} ${one}${k === 1 ? '' : 's'}`; }, told = [n('chest', k => CHESTS.includes(k)), ...EXTRAS.map(x => n(x, k => k === x))].filter(Boolean);
+    say(`${e.name} is finished: marked ${told.length > 1 ? told.slice(0, -1).join(', ') + ' and ' + told.at(-1) : told[0]}`, 'found', 9000); }
   else if (e.type === 'area-undone') { for (const id of e.ids) { const i = recent.findIndex(r => r.id === id); if (i >= 0) recent.splice(i, 1); } say(`Undone: ${e.name} is not marked as finished any more`); }
   save(); push(); if (['found', 'removed', 'area', 'area-undone'].includes(e.type)) site.soon();
 }
@@ -293,7 +297,7 @@ function guideFor(v) {
   const noted = v && tracker.all(v.here, 30).find(n => notes[n.chest.id] && !found.has(n.chest.id) && shows(n.chest.type)); return noted ? about(noted.chest, { isOpen: false, sol: null }) : null;
 }
 // The puzzles that have no chest of their own are places on the map too.
-const places = here => (guide.sites[here.map] || []).filter(s => !things.has(s.id) && Math.hypot(s.x - here.x, s.z - here.z) < 140 && !guide.dismissed.has(s.key) && wanted(s.id, s.list[0].kind)).map(s => ({ x: s.x, z: s.z, id: s.key, type: s.list[0].kind === 'fog' ? 'Fog' : 'Puzzle', found: false }));
+const places = here => (guide.sites[here.map] || []).filter(s => !things.has(s.id) && Math.hypot(s.x - here.x, s.z - here.z) < 140 && !guide.dismissed.has(s.key) && wanted(s.id, s.list[0].kind)).map(s => ({ x: s.x, y: s.y, z: s.z, id: s.key, type: s.list[0].kind === 'fog' ? 'Fog' : 'Puzzle', found: false }));
 let queued = false;
 function push() {
   if (queued) return; queued = true;
@@ -302,8 +306,8 @@ function push() {
     const data = {
       ...state, website: { ...site.told(), front: site.front }, view: v && { ...v, area: { ...v.area, name: areas[v.area.id] || areas[v.here.map] || 'Unknown area' } }, ageMs: state.positionAt ? now - state.positionAt : null,
       guide: guideFor(v), show: settings.show, noteFor: v && v.next[0] ? { id: v.next[0].chest.id, name: v.next[0].chest.type, distance: v.next[0].distance, text: notes[v.next[0].chest.id] || '' } : null,
-      message: message && message.until > now ? message : null, badKeys, keys: settings.keys, zoom: settings.zoom, autoGone: settings.autoGone, autoArea: settings.autoArea, update: updater && { ...updater.told(), on: settings.autoUpdate }, trustGone: tracker.canTrustGone(), recent,
-      totals: ['map01', 'map02'].map(m => ({ name: areas[m], total: chests.filter(c => c.map === m).length, found: chests.filter(c => c.map === m && found.has(c.id)).length, aurylenes: { total: aurylenes.filter(c => c.map === m).length, found: aurylenes.filter(c => c.map === m && found.has(c.id)).length } })),
+      message: message && message.until > now ? message : null, badKeys, keys: settings.keys, zoom: settings.zoom, autoGone: settings.autoGone, autoArea: settings.autoArea, update: updater && { ...updater.told(), on: settings.autoUpdate }, trustGone: tracker.canTrustGone(), recent: recent.filter(r => shows(r.type)).slice(0, 12),
+      totals: ['map01', 'map02'].map(m => ({ name: areas[m], total: chests.filter(c => c.map === m && CHESTS.includes(c.type)).length, found: chests.filter(c => c.map === m && CHESTS.includes(c.type) && found.has(c.id)).length, aurylenes: shows('Aurylene') && { total: aurylenes.filter(c => c.map === m).length, found: aurylenes.filter(c => c.map === m && found.has(c.id)).length } })),
     };
     for (const w of [panel, hud]) if (w && !w.isDestroyed()) w.webContents.send('state', data);
     if (full && !full.isDestroyed() && full.isVisible()) full.webContents.send('state', { ...data, have: [...found.keys()], notes });
