@@ -53,7 +53,7 @@ class Tracker {
     this.found = found; this.tell = tell; this.byMap = {}; this.aurylenes = {};
     for (const c of chests) (this.byMap[c.map] ??= []).push(c);
     for (const a of aurylenes) (this.aurylenes[a.map] ??= []).push(a);
-    this.pickup = { seen: 0, first: 0, last: -1e9, used: false }; this.picking = null; this.touches = new Map(); this.stay = null; this.askedFor = new Set(); this.walkedAt = this.foughtAt = -1e9;
+    this.pickup = { seen: 0, first: 0, last: -1e9, used: false }; this.picking = null; this.touches = new Map(); this.stay = null; this.readAt = -1e9; this.askedFor = new Set(); this.walkedAt = this.foughtAt = -1e9;
     this.memory = Object.assign({ promptBefore: 0, noPromptBefore: 0, notGone: [], removed: [], goneWrong: 0, auryleneWrong: 0 }, memory);
     this.trail = []; this.opens = []; this.lastCard = -1e9; this.amount = { value: null, first: 0, last: -1e9, used: false };
     this.dwell = null; this.prompts = []; this.asking = null;
@@ -85,6 +85,7 @@ class Tracker {
 
   // r: { card, list, prompt, hud }, each a list of text lines, and fight: true during one.
   reading(r, t) {
+    if (t - this.readAt > 3000) this.dwell = this.stay = null; this.readAt = t; // nothing was seen for a while, so that time does not count as waiting beside something
     const here = this.live(t), text = promptText(r.prompt);
     if (text) this.prompts.push({ t, text }); while (this.prompts.length && this.prompts[0].t < t - 6000) this.prompts.shift();
     this.opens = this.opens.filter(o => o.t > t - 20000);
@@ -257,15 +258,15 @@ class Tracker {
   }
 
   // What the panel shows.
-  // `me` is the exact place seen on the game's minimap, when there is one.
-  view(t, skipped = new Set(), me = null, show = () => true) {
+  // `me` is the exact place seen on the game's minimap, when there is one. `way` is what travel.js knows: reach(id) says whether something can be walked to from here, next is the one to go to.
+  view(t, skipped = new Set(), me = null, show = () => true, way = { reach: () => true, next: null }) {
     let here = this.live(t); if (!here) return null;
     if (me && me.map === here.map) here = { ...here, x: me.x, z: me.z };
-    const all = this.all(here).filter(n => show(n.chest.type)), left = all.filter(n => !this.found.has(n.chest.id)), has = c => this.found.has(c.id);
+    const all = this.all(here).filter(n => show(n.chest.type)), rank = n => n.chest.id === way.next ? 0 : way.reach(n.chest.id) ? 1 : 2, left = all.filter(n => !this.found.has(n.chest.id)).map(n => [rank(n), n]).sort((a, b) => a[0] - b[0] || a[1].distance - b[1].distance).map(p => p[1]), has = c => this.found.has(c.id);
     const crates = (this.byMap[here.map] || []).filter(c => c.level === here.level), area = crates.filter(c => CHESTS.includes(c.type)), aurylenes = (this.aurylenes[here.map] || []).filter(c => c.level === here.level), kinds = {};
     for (const c of [...crates, ...aurylenes]) { const k = kinds[c.type] ??= { total: 0, found: 0 }; k.total++; if (has(c)) k.found++; }
-    return {
-      here, next: left.filter(n => !skipped.has(n.chest.id)).slice(0, 3), around: all.filter(n => n.distance < 140 && (!has(n.chest) || show('Ticks'))).map(n => ({ x: n.chest.x, y: n.chest.y, z: n.chest.z, id: n.chest.id, type: n.chest.type, found: has(n.chest) })),
+    return { // next: where to go; close: what the player is at, for a note or a puzzle
+      here, next: left.filter(n => !skipped.has(n.chest.id)).slice(0, 3), close: left.filter(n => way.reach(n.chest.id)).sort((a, b) => a.distance - b.distance)[0] || null, around: all.filter(n => n.distance < 140 && way.reach(n.chest.id) && (!has(n.chest) || show('Ticks'))).map(n => ({ x: n.chest.x, y: n.chest.y, z: n.chest.z, id: n.chest.id, type: n.chest.type, found: has(n.chest) })),
       area: { id: here.level, total: area.length, found: area.filter(has).length, aurylenes: { total: aurylenes.length, found: aurylenes.filter(has).length }, kinds }, checking: this.dwell && !this.dwell.done && this.dwell.looks >= 2 && show(this.dwell.type) ? 'chest' : this.stay && !this.stay.done && this.stay.looks >= 3 && show('Aurylene') ? 'Aurylene' : null, asking: this.asking && show(this.asking.options[0].chest.type) && { why: this.asking.why, chest: this.asking.options[0].chest },
     };
   }

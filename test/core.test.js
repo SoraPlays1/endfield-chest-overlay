@@ -29,6 +29,7 @@ w = world([C('a', 0, 0, 30)]); w.stay(1, 0, 4); check('gone: only asks until it 
 w = world([C('a', 0, 0, 30)], trust); w.stay(1, 0, 8, { prompt: 'Storage Crate' }); check('gone: never while there is something to press', w.ids() === '' && w.says('ask') === 0);
 w = world([C('a', 0, 0, 30)], trust); w.stay(1, 0, 8, { menu: 1 }); check('gone: never in a menu or cutscene', w.ids() === '');
 w = world([C('a', 0, 0, 30)], trust); w.stay(1, 0, 8, { fight: 1 }); check('gone: never during a fight', w.ids() === ''); w.stay(1, 0, 1); check('gone: the time in a fight does not count', w.ids() === ''); w.stay(1, 0, 3); check('gone: judged once the fight is over', w.ids('gone') === 'a');
+w = world([C('a', 0, 0, 30)], trust); w.stay(1, 0, 1.2); w.t += 8000; w.stay(1, 0, 0.8); check('gone: a time without any picture of the game does not count as waiting there', w.ids() === '', w.ids()); w.stay(1, 0, 4); check('and it is judged afresh', w.ids('gone') === 'a');
 w = world([C('a', 0, 0, 30)], trust); w.stay(1, 0, 1.2); w.stay(1, 0, 0.8, { menu: 1 }); w.stay(1, 0, 2); check('gone: a moment of unreadable screen does not stop it', w.ids('gone') === 'a');
 w = world([C('a', 0, 0, 30)], trust); w.stay(1, 0, 1.2); w.stay(1, 0, 6, { menu: 1 }); w.stay(1, 0, 1.2); check('gone: time spent in a menu does not count', w.ids() === '');
 w = world([C('a', 0, 0, 30)], trust); w.stay(1, 0, 1.6); w.stay(9, 0, 5); check('gone: never when only running past', w.ids() === '');

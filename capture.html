@@ -1,21 +1,31 @@
 <!doctype html><meta charset="utf-8"><title>capture</title><script src="parts.js"></script><script src="locate.js"></script>
 <script>
 // Films only the game's window and hands main.js a small picture of the four places it reads.
-let stream = null, timer = null, fast = null, busy = false;
+let turn = 0, stream = null, timer = null, fast = null, eye = null, busy = false;
 const locator = new Locator(async (map, gx, gz) => { const r = await fetch(`tile://${map}/${gx}/${gz}`); return r.ok ? createImageBitmap(await r.blob()) : null; });
 app.on('position', p => locator.fix(p, performance.now()));
 const video = document.createElement('video'); video.muted = true;
 const small = new OffscreenCanvas(1, 1), full = new OffscreenCanvas(1, 1);
 const bytes = async (c, quality) => new Uint8Array(await (await c.convertToBlob({ type: 'image/jpeg', quality })).arrayBuffer());
+// Windows can say the film runs while it only gives white, or one and the same picture for good (seen on 1 Jan 2027). Nothing is read from such a film, and main.js starts it anew.
+const tiny = new OffscreenCanvas(32, 18), pen = tiny.getContext('2d', { willReadFrequently: true }); let frames = -1, movedAt = 0, plainAt = 0, good = false;
+function film() {
+  if (!video.videoWidth) return; const now = performance.now(), n = video.getVideoPlaybackQuality().totalVideoFrames; if (n !== frames) { frames = n; movedAt = now; }
+  pen.drawImage(video, 0, 0, 32, 18); const d = pen.getImageData(0, 0, 32, 18).data, lo = [255, 255, 255], hi = [0, 0, 0]; for (let i = 0; i < d.length; i++) { const c = i % 4; if (c < 3) { lo[c] = Math.min(lo[c], d[i]); hi[c] = Math.max(hi[c], d[i]); } }
+  plainAt = hi.some((h, c) => h - lo[c] > 5) ? 0 : plainAt || now; const still = now - movedAt, plain = plainAt ? now - plainAt : 0; good = still < 2000 && !plain;
+  if (still > 6000 || plain > 3000) app.send('film', still > 6000 ? 'stands still' : 'one colour'); else if (good) app.send('film', null);
+}
 async function look(source, w, h) { drawParts(small, source, w, h); const fight = inFight(source, w, h); app.send('look', { jpg: await bytes(small, 0.92), w, h, fight }); }
-function stop() { clearInterval(timer); clearInterval(fast); if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; }
+function stop() { clearInterval(timer); clearInterval(fast); clearInterval(eye); good = false; frames = -1; plainAt = 0; if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; }
 app.on('capture', async id => {
-  stop(); if (!id) return;
+  stop(); const mine = ++turn; if (!id) return;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { mandatory: { chromeMediaSource: 'desktop', chromeMediaSourceId: id, maxWidth: 3840, maxHeight: 2160, maxFrameRate: 15 } } });
-    video.srcObject = stream; await video.play();
-    timer = setInterval(async () => { if (!video.videoWidth || busy) return; busy = true; try { await look(video, video.videoWidth, video.videoHeight); } finally { busy = false; } }, 400);
-    fast = setInterval(() => { if (video.videoWidth) { const q = locator.look(video, video.videoWidth, video.videoHeight, performance.now()); if (q) app.send('me', q); } }, 80); // the game's minimap, 12 times a second
+    const got = await navigator.mediaDevices.getUserMedia({ audio: false, video: { mandatory: { chromeMediaSource: 'desktop', chromeMediaSourceId: id, maxWidth: 3840, maxHeight: 2160, maxFrameRate: 15 } } });
+    if (mine !== turn) return got.getTracks().forEach(t => t.stop()); // a later start was quicker
+    stream = got; video.srcObject = stream; await video.play(); if (mine !== turn) return;
+    movedAt = performance.now(); film(); eye = setInterval(film, 500);
+    timer = setInterval(async () => { if (!video.videoWidth || busy || !good) return; busy = true; try { await look(video, video.videoWidth, video.videoHeight); } finally { busy = false; } }, 400);
+    fast = setInterval(() => { if (video.videoWidth && good) { const q = locator.look(video, video.videoWidth, video.videoHeight, performance.now()); if (q) app.send('me', q); } }, 80); // the game's minimap, 12 times a second
   } catch (e) { app.send('capture-error', e.message); }
 });
 // A picture of the moment, kept beside each decision so mistakes can be looked at later.

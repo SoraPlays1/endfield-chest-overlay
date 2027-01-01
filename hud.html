@@ -6,6 +6,7 @@
   #p { position:absolute; inset:0; background:rgba(18,19,12,.84); border-left:3px solid var(--y); display:flex; flex-direction:column; }
   header { display:flex; align-items:baseline; gap:8px; padding:7px 10px 6px; }
   #area { font-size:14px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; flex:1; }
+  #trip { color:var(--y); white-space:nowrap; font-variant-numeric:tabular-nums; }
   #map { display:block; width:297px; height:206px; background:#0b0c07; }
   #next { flex:1; padding:5px 10px 0; }
   .g { display:flex; gap:9px; align-items:center; height:40px; } .g canvas { width:24px; height:24px; flex:none; } .g div { flex:1; min-width:0; } .g p { display:flex; gap:6px; line-height:18px; white-space:nowrap; font-variant-numeric:tabular-nums; } .g p b { font-weight:600; flex:1; } .g p em { font-style:normal; color:var(--soft); }
@@ -19,7 +20,7 @@
   #msg.found { background:var(--y); color:var(--ink); font-weight:600; } #msg.ask { background:#fff; color:var(--ink); font-weight:600; }
   body.grab #p { outline:2px dashed var(--y); outline-offset:-2px; cursor:move; }
 </style>
-<div id="p"><header><div id="area"></div></header>
+<div id="p"><header><div id="area"></div><div id="trip"></div></header>
 <canvas id="map" width="594" height="412"></canvas><div id="next"><div id="bars"></div><div id="hint" hidden><canvas id="thumb" width="92" height="92"></canvas><div><b></b><span></span></div></div></div>
 <div id="full" hidden><h2><b></b><span></span></h2><canvas id="pic"></canvas><ul id="seals"></ul><p id="how"></p><p id="own" class="note"></p></div><div id="msg"></div></div>
 <script src="locate.js"></script><script src="keys.js"></script><script src="icons.js"></script><script src="solve.js"></script>
@@ -66,22 +67,29 @@ function draw(t) {
   }
   const next = v.next[0], tint = next && KINDS[next.chest.type].color, arrows = [];
   const way = c => { const r = rise(c.y, v.here.y, rises.get(c.id)); if (rises.size > 2000) rises.clear(); rises.set(c.id, r); return r; }, metres = c => `${Math.round(Math.abs(c.y - v.here.y))} m`; // higher or lower than the player
-  if (next) { // a straight line to the nearest one that is still to be found
-    const x = X(next.chest.x), y = Y(next.chest.z); g.strokeStyle = tint; g.lineWidth = 3; g.setLineDash([10, 7]); g.beginPath(); g.moveTo(W / 2, H / 2); g.lineTo(x, y); g.stroke(); g.setLineDash([]);
-    if (x < 14 || y < 14 || x > W - 14 || y > H - 14) { // off the map: an arrow at the edge
-      const dx = x - W / 2, dy = y - H / 2, k = Math.min((W / 2 - 16) / Math.abs(dx || 1e-6), (H / 2 - 16) / Math.abs(dy || 1e-6)); g.save(); g.translate(W / 2 + dx * k, H / 2 + dy * k); g.rotate(Math.atan2(dy, dx)); g.fillStyle = tint; g.beginPath(); g.moveTo(13, 0); g.lineTo(-9, -11); g.lineTo(-9, 11); g.fill(); g.restore();
-      const r = way(next.chest), long = Math.hypot(dx, dy), ex = W / 2 + dx * k - 78 * dx / long, ey = H / 2 + dy * k - 34 * dy / long; if (r) arrows.push([r, Math.max(50, Math.min(W - 50, ex)), Math.max(18, Math.min(H - 18, ey)), 24, metres(next.chest)]); }
+  const trip = s.way, on = list => list.map(p => ({ x: X(p.x), y: Y(p.z), gap: p.gap })), legs = trip ? trip.legs : [];
+  if (legs.length > 1) { g.globalAlpha = 0.6; for (const l of legs.slice(1)) drawWay(g, on(l.path), '#fff', 2, false); g.globalAlpha = 1; } // the route further on
+  if (next) { // the way to the next one on foot; a straight line where no way is known
+    const x = X(next.chest.x), y = Y(next.chest.z), known = trip && trip.path && trip.next === next.chest.id, line = known ? on([...restOf(trip.path, me), { x: next.chest.x, z: next.chest.z }]) : [{ x: W / 2, y: H / 2 }, { x, y, gap: true }];
+    drawWay(g, line, tint, known ? 5 : 3);
+    const at = line.findIndex(p => p.x < 14 || p.y < 14 || p.x > W - 14 || p.y > H - 14), out = line[at], last = line[at - 1];
+    if (out && (x < 14 || y < 14 || x > W - 14 || y > H - 14)) { // off the map: an arrow at the edge, where the way goes out
+      const dx = out.x - last.x, dy = out.y - last.y, k = Math.min(1, ((dx > 0 ? W - 16 : 16) - last.x) / (dx || 1e-6), ((dy > 0 ? H - 16 : 16) - last.y) / (dy || 1e-6)), px = last.x + dx * Math.max(0, k), py = last.y + dy * Math.max(0, k); g.save(); g.translate(px, py); g.rotate(Math.atan2(dy, dx)); g.fillStyle = tint; g.beginPath(); g.moveTo(13, 0); g.lineTo(-9, -11); g.lineTo(-9, 11); g.fill(); g.restore();
+      const r = way(next.chest), long = Math.hypot(dx, dy), ex = px - 78 * dx / long, ey = py - 34 * dy / long; if (r) arrows.push([r, Math.max(50, Math.min(W - 50, ex)), Math.max(18, Math.min(H - 18, ey)), 24, metres(next.chest)]); }
   }
   for (const c of v.around) { const x = X(c.x), y = Y(c.z); if (x < -20 || y < -20 || x > W + 20 || y > H + 20) continue;
     if (c.found) { g.globalAlpha = 0.7; drawIcon(g, 'Ticks', x, y, 24); g.globalAlpha = 1; continue; }
     const near = next && next.chest.id === c.id, size = near ? 44 : 34, r = way(c); drawIcon(g, c.type, x, y, size);
     if (r) { const s = near ? 24 : 20, up = y - size / 2 - s / 2 - 3, down = y + size / 2 + s / 2 + 3; arrows.push([r, x, r > 0 ? Math.max(s / 2 + 2, up) : Math.min(H - s / 2 - 2, down), s, near ? metres(c) : '']); } // an arrow up stands above the icon, one down below it
     if (c.answer) { g.beginPath(); g.arc(x + size * 0.46, y - size * 0.42, 6, 0, 7); g.fillStyle = '#fff'; g.fill(); g.lineWidth = 2.5; g.strokeStyle = '#12130c'; g.stroke(); } } // its puzzle solution is known
+  const port = trip && trip.port; if (port) drawPort(g, Math.max(22, Math.min(W - 22, X(port.x))), Math.max(22, Math.min(H - 22, Y(port.z))), 34, true); // quicker by teleport: where the point is
+  const put = []; legs.slice(1).forEach((l, i) => { const c = v.around.find(c => c.id === l.id), x = c && X(c.x), y = c && Y(c.z); if (!c || put.some(p => Math.abs(p[0] - x) < 22 && Math.abs(p[1] - y) < 18)) return; put.push([x, y]); number(x, y, i + 2); });
   if (sealed) sealed.seals.forEach((q, i) => { const x = Math.max(16, Math.min(W - 16, X(q[0]))), y = Math.max(16, Math.min(H - 16, Y(q[2]))); g.beginPath(); g.arc(x, y, 14, 0, 7); g.fillStyle = '#fff'; g.fill(); g.lineWidth = 5; g.strokeStyle = '#8a3ff0'; g.stroke(); g.fillStyle = '#12130c'; g.font = "700 20px Bahnschrift,'Segoe UI',sans-serif"; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(i + 1, x, y + 1); });
   for (const a of arrows) drawRise(g, ...a);
   g.save(); g.translate(W / 2, H / 2); g.rotate(heading); g.fillStyle = '#fff'; g.strokeStyle = '#12130c'; g.lineWidth = 4; g.beginPath(); g.moveTo(0, -17); g.lineTo(12, 13); g.lineTo(0, 6); g.lineTo(-12, 13); g.closePath(); g.stroke(); g.fill(); g.restore();
 }
 requestAnimationFrame(draw);
+function number(x, y, n) { g.font = "700 17px Bahnschrift,'Segoe UI',sans-serif"; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 5; g.lineJoin = 'round'; g.strokeStyle = '#12130c'; g.strokeText(n, x - 21, y - 11); g.fillStyle = '#fff'; g.fillText(n, x - 21, y - 11); } // its turn on the route
 
 const height = m => Math.abs(m) < FLOOR ? 'level' : `${m > 0 ? '↑' : '↓'} ${Math.round(Math.abs(m))} m`;
 const icon = kind => { const c = document.createElement('canvas'); c.width = c.height = 84; drawIcon(c.getContext('2d'), kind, 42, 42, 72); return c; };
@@ -121,7 +129,7 @@ function progress(v) {
 function text() {
   document.body.classList.toggle('grab', !!s.grab);
   const v = s.view, box = $('msg'), K = a => label(s.keys[a]); let cls = '', say = '';
-  $('area').textContent = v ? v.area.name : 'Endfield chests'; progress(v);
+  const way = v && s.way; $('area').textContent = v ? v.area.name : 'Endfield chests'; $('trip').textContent = way && way.planning ? 'Planning…' : way && way.port ? 'Teleport' : way && way.metres !== null && v.next.length ? `${Math.round(way.metres)} m` : ''; progress(v);
   solution(); seals.last = ''; if (v && shown) seals(follow(performance.now()) || v.here, v.here);
   if (s.moving) say = 'Drag this panel, then press Done in the app.';
   else if (s.grab) say = 'Drag this panel to where you want it.';
@@ -132,6 +140,8 @@ function text() {
   else if (s.reader !== 'ready' || !s.capturing) say = 'Not watching the game yet, so nothing is marked by itself.';
   else if (v.checking) say = v.checking === 'Aurylene' ? 'No Aurylene here? Checking…' : 'Nothing to open here. Checking…';
   else if (!v.next.length) say = Object.entries(s.show).some(([k, on]) => on && KINDS[k] && !['Puzzle', 'Fog', 'Ticks'].includes(k)) ? 'Everything you chose is found.' : 'You chose to show nothing. Change it in the app.';
+  else if (way && way.port) say = `Quicker with the blue teleport point. ${K('map')} = where it is   ${K('skip')} = I don't have it`;
+  else if (way && way.on && way.levelName) say = `This area is done. The route goes on to ${way.levelName}.`;
   else say = `${K('found')} = mark found   ${K('skip')} = skip`;
   box.className = cls; box.textContent = say;
 }

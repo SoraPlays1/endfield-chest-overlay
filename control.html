@@ -21,6 +21,7 @@
 <div class="s" id="w"><i></i><div><b>Website ticks</b><p></p><div class="b" id="wb"></div></div></div>
 <div class="s" id="u" hidden><i></i><div><b>This app</b><p></p><div class="b" id="ub"></div></div></div>
 <h2>Show on the map</h2><div id="extra"></div><p class="t">Off means: not on the map, not counted and no questions about them.</p><div class="b t"><button class="q" data-only="all">Everything</button><button class="q" data-only="chests">Only chests</button><button class="q" data-only="aurylenes">Only Aurylenes</button></div><div id="kinds"></div><p id="kl"></p>
+<h2>Chest route</h2><label><input type="checkbox" id="ro"><span>Plan a walk past every chest that is left in the area</span></label><label><input type="checkbox" id="tp"><span>Use teleport points where that is quicker</span></label><p id="rt"></p>
 <h2>Found so far</h2><div id="tot"></div>
 <h2>Just marked</h2><div id="rec"></div>
 <h2>Your own note</h2><p id="nf"></p><textarea id="nt" maxlength="300" placeholder="For example: jump down from the roof"></textarea><div class="b"><button class="q" id="ns">Save note</button></div>
@@ -46,6 +47,7 @@ app.on('state', s => {
   $('tot').replaceChildren(...s.totals.map(t => line(t.name, `${t.found} of ${t.total} chests, ${Math.floor(100 * t.found / t.total)}%.${t.aurylenes ? ` ${t.aurylenes.found} of ${t.aurylenes.total} Aurylenes.` : ''}`)));
   $('rec').replaceChildren(...(s.recent.length ? s.recent.map(r => { const l = line(r.type, `${why[r.by] || r.by}, ${r.area}`), b = document.createElement('button'); b.className = 'q'; b.textContent = 'Undo'; b.onclick = () => app.send('undo', r.id); l.append(b); return l; }) : [line('Nothing yet', 'What you find shows up here.')]));
   drawWebsite(s.website); drawKinds(s); drawNote(s.noteFor); keys = s.keys; bad = s.badKeys; drawKeys(); $('sh').textContent = s.hidden ? 'Show the panel' : 'Hide the panel';
+  const way = s.way; $('ro').checked = s.route; $('tp').checked = s.teleports; $('tp').disabled = !s.route; $('rt').textContent = !s.route ? 'Off. The line in the panel goes to the closest one on foot.' : !s.view || !way ? 'Starts when your position is live.' : way.planning ? 'Planning.' : way.left ? `${way.left} left${way.levelName ? ` in ${way.levelName}` : ''}, about ${far(way.total)} on foot. Skip a teleport point you do not have with ${label(s.keys.skip)}.` : 'Nothing left to walk to.';
   $('mv').textContent = moving ? 'Done' : 'Move the panel'; $('ag').checked = s.autoGone; $('aa').checked = s.autoArea; drawUpdate(s.update);
 });
 // ---------- Ticks on endfieldtools.dev ----------
@@ -102,5 +104,6 @@ addEventListener('keydown', e => { if (!picking) return; e.preventDefault(); e.s
   const other = Object.keys(keys).find(a => a !== picking && keys[a] === k), name = picking; picking = null; keys = assign(keys, name, k); app.send('key', { action: name, key: k }); drawKeys();
   tell(`${label(k)}: ${ACTIONS[name][0].toLowerCase()}.` + (other ? ` "${ACTIONS[other][0]}" is now ${label(keys[other])}.` : '') + (gameUses(k) ? ' The game uses this key too, so both may happen.' : ''), gameUses(k)); }, true);
 $('kb').onclick = () => { picking = null; app.send('keys-back'); tell('The default keys are back.'); }; $('sh').onclick = () => app.send('show');
+const far = m => m < 950 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`; $('ro').onchange = e => app.send('route', e.target.checked); $('tp').onchange = e => app.send('teleports', e.target.checked);
 $('fm').onclick = () => app.send('map'); $('cr').onclick = () => app.send('credit'); $('mv').onclick = () => app.send('move', !moving); $('pb').onclick = () => app.send('place-back'); $('fo').onclick = () => app.send('open-folder'); $('ag').onchange = e => app.send('auto-gone', e.target.checked); $('aa').onchange = e => app.send('auto-area', e.target.checked); $('au').onchange = e => app.send('auto-update', e.target.checked);
 </script>

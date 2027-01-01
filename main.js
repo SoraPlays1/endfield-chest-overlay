@@ -2,6 +2,7 @@
 // It only looks: no game memory, files, traffic or input.
 const { app, BrowserWindow, WebContentsView, desktopCapturer, globalShortcut, ipcMain, net, protocol, screen, session, shell } = require('electron');
 const { spawn } = require('child_process');
+const { Worker } = require('worker_threads');
 const fs = require('fs');
 const path = require('path');
 const { readPosition, exploring, far, Tracker } = require('./core');
@@ -12,6 +13,7 @@ const { split, MAP } = require('./parts');
 const { Website } = require('./website');
 const { Updater, PAGE } = require('./update');
 const { Counter } = require('./counter');
+const { Travel } = require('./travel');
 
 const TEST = global.__testOptions || (process.argv.includes('--check') ? require('./check') : null); // set only by the tests
 // A downloaded app keeps what belongs to the player in Windows' own place for that, so a new version never touches it. From source it stays in this folder.
@@ -46,8 +48,8 @@ function load() {
   if (fs.existsSync(file)) fs.copyFileSync(file, `${file}.damaged-${Date.now()}`);
   return { found: {}, memory: {} };
 }
-const saved = load(), settings = Object.assign({ autoGone: true, autoArea: true, autoUpdate: true, hud: null, zoom: 1 }, saved.settings);
-settings.keys = { ...KEYS.defaults(), ...settings.keys };
+const saved = load(), settings = Object.assign({ autoGone: true, autoArea: true, autoUpdate: true, hud: null, zoom: 1, route: true, teleports: true, locked: [] }, saved.settings);
+settings.keys = KEYS.complete(settings.keys);
 settings.show = { ...Object.fromEntries(Object.keys(KINDS).map(k => [k, !EXTRAS.includes(k)])), ...settings.show }; // what the player wants on the map
 if (!settings.extras) { if (CHESTS.some(k => settings.show[k])) for (const k of EXTRAS) settings.show[k] = false; settings.extras = true; } // up to 1.1.0 these were on for everybody: off once, except for somebody who had chosen only them
 const notes = saved.notes || {}; // the player's own words, by chest
@@ -63,11 +65,11 @@ const note = e => fs.appendFileSync(path.join(progressDir, 'history.jsonl'), JSO
 // ---------- Decisions ----------
 const state = { positionAt: 0, online: null, updates: 0, game: null, capturing: false, reader: 'starting', readerMs: 0, error: null, imported: 0, moving: false, hidden: false, seen: false, unseen: false };
 const skipped = new Set(), recent = [];
-let updater = null, panel, hud, full, capture, mapView, site, reader, message = null, keysOn = false, badKeys = [];
+let updater = null, travel = null, panel, hud, full, capture, mapView, site, reader, message = null, keysOn = false, badKeys = [];
 const things = new Map([...chests, ...aurylenes].map(c => [c.id, c])), all = [...things.values()];
 const tracker = new Tracker(chests, found, onDecision, saved.memory, aurylenes), guide = new Guide(solutions), counter = new Counter(all, areas);
 const shows = kind => settings.show[kind] !== false; tracker.quiet = kind => !shows(kind);
-const wanted = (id, kind) => !found.has(id) && shows(things.has(id) ? things.get(id).type : kind === 'fog' ? 'Fog' : 'Puzzle');
+const wanted = (id, kind) => !found.has(id) && shows(things.has(id) ? things.get(id).type : kind === 'fog' ? 'Fog' : 'Puzzle') && (!id || !tracker.here || reach()(id)); // a puzzle behind a mountain is not the one the player stands at
 const say = (text, kind = 'info', ms = 6000) => { message = { text, kind, until: Date.now() + ms }; push(); };
 
 function onDecision(e) {
@@ -128,6 +130,22 @@ function makeWebsite() {
 // Nothing the watcher waits for may hold it up for good, however busy the PC is.
 const within = (p, ms) => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(new Error('took too long')), ms); })]).finally(() => clearTimeout(t)); };
 
+// ---------- Ways on foot, and the route ----------
+// Worked out in a thread of its own. If that ever fails, everything close by shows and the line is straight, as it was before there were ways.
+function startWalker() {
+  const w = new Worker(path.join(__dirname, 'route-worker.js')), waiting = new Map(); let n = 0, dead = null; w.unref();
+  w.on('message', m => { const done = waiting.get(m.n); waiting.delete(m.n); if (done) done(m.out); }); w.on('error', e => { dead = e.message; note({ type: 'route-failed', error: dead }); for (const done of waiting.values()) done({ error: dead }); waiting.clear(); });
+  return (job, ...args) => new Promise(done => { if (dead) return done({ error: dead }); waiting.set(++n, done); w.postMessage({ n, job, args }); });
+}
+const place = () => { const now = Date.now(), h = tracker.live(now), me = state.me && now - state.me.at < 1500 ? state.me : null; return h && { map: h.map, level: h.level, x: me && me.map === h.map ? me.x : h.x, y: h.y, z: me && me.map === h.map ? me.z : h.z }; };
+const reach = () => { const h = travel && place(); return h ? travel.reach(h) : () => true; };
+function makeTravel() {
+  const ports = require('./data/teleports.json'), ask = startWalker();
+  travel = new Travel({ ask, ports, changed: push, note, options: () => ({ route: settings.route, teleports: settings.teleports, locked: settings.locked }), wanted: map => all.filter(c => c.map === map && !found.has(c.id) && !skipped.has(c.id) && shows(c.type)) });
+  setInterval(() => { const h = place(); if (!h) return; const open = settings.locked.filter(id => { const p = travel.ports.get(id); return p && p.map === h.map && Math.hypot(p.x - h.x, p.z - h.z) < 8; }); if (open.length) { settings.locked = settings.locked.filter(id => !open.includes(id)); save(); } travel.tick(h, Date.now()); }, 500); // whoever stands at a teleport point has it
+}
+function setRoute(on) { settings.route = on; save(); const h = place(); if (h) travel.tick(h, Date.now()); push(); }
+
 // ---------- Text reader and window finder ----------
 function startReader() {
   const child = spawn(path.join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe'), ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'ocr.ps1')], { windowsHide: true });
@@ -153,13 +171,24 @@ function startReader() {
 }
 
 async function watchGame() {
-  try { await lookAtGame(); await checkShown(); } catch (e) { state.error = 'Watching the game: ' + e.message; if (TEST) console.log('WATCH', e.stack); push(); }
+  if (leaving) return; // the windows are going away
+  try { await lookAtGame(); filmSilent(); await checkShown(); } catch (e) { if (leaving || capture.isDestroyed()) return; state.error = 'Watching the game: ' + e.message; if (TEST) console.log('WATCH', e.stack); push(); }
   setTimeout(watchGame, 700); // whatever went wrong, keep watching
 }
+// The film of the game can break without an error (see capture.html). Then it is started anew: at once, and after that less and less often while it does not help.
+const film = { again: false, at: 0, tries: 0, goodAt: 0, heardAt: 0 };
+function onFilm(why) {
+  const now = Date.now(); film.heardAt = now; if (!why) { film.goodAt = film.goodAt || now; if (now - film.goodAt > 10000) film.tries = 0; return; }
+  film.goodAt = 0; state.capturing = false; if (!state.game || !state.game.front || state.game.minimized || film.again || now - film.at < Math.min(60000, 3000 * 2 ** film.tries)) return;
+  film.again = true; film.at = now; film.tries++; note({ type: 'film-again', why, tries: film.tries }); push();
+}
+// Starting it anew can fail or hang as well, and then nobody is left who would say so: silence counts as broken too.
+const filmSilent = () => { if (state.game && state.game.front && !state.game.minimized && Date.now() - Math.max(film.heardAt, film.at) > 10000) onFilm('silent'); };
 async function lookAtGame() {
   const g = TEST ? TEST.game() : await reader.find(), hwnd = g.hwnd || null; if (g.error) return;
-  if (hwnd !== (state.game && state.game.hwnd)) {
-    state.capturing = false;
+  if (hwnd !== (state.game && state.game.hwnd) || film.again) {
+    const anew = film.again; state.capturing = film.again = false; film.heardAt = Date.now();
+    if (anew && film.tries > 1) await within(capture.loadFile(path.join(__dirname, 'capture.html')), 8000); // the first time did not help: with a fresh window
     if (hwnd) {
       const source = (await within(desktopCapturer.getSources({ types: ['window'], thumbnailSize: { width: 0, height: 0 } }), 8000)).find(s => s.id.split(':')[1] === hwnd);
       if (source) capture.webContents.send('capture', source.id); else g.hwnd = null; // not ready yet, try again
@@ -271,8 +300,9 @@ const zoom = by => () => { settings.zoom = Math.min(3, Math.max(0.4, settings.zo
 const DO = {
   found: () => { const c = tracker.confirm(Date.now(), shows); if (!c) say('Nothing close by that is still to be found.'); },
   undo: () => { if (!tracker.undo(Date.now())) say('Nothing to undo.'); },
-  skip: () => { const v = view(); if (v && v.next[0]) { skipped.add(v.next[0].chest.id); say(`Skipped: ${v.next[0].chest.type}`); } },
-  solve: () => { const v = view(), n = v && v.next[0]; if (!v || !guide.next(v.here, wanted, n && n.distance < 40 ? n.chest : null)) say('No puzzle close by.'); push(); },
+  skip: () => { const v = view(), p = v && travel.told(v.here).port; if (p) { settings.locked = [...settings.locked, p.id]; save(); travel.tick(place(), Date.now()); say('The route leaves that teleport point out until you stand at it.'); } else if (v && v.next[0]) { skipped.add(v.next[0].chest.id); say(`Skipped: ${v.next[0].chest.type}`); } },
+  route: () => { setRoute(!settings.route); say(settings.route ? 'Route on.' : 'Route off. The line goes to the closest one.'); },
+  solve: () => { const v = view(), n = v && v.close; if (!v || !guide.next(v.here, wanted, n && n.distance < 40 ? n.chest : null)) say('No puzzle close by.'); push(); },
   back: () => { const v = view(); guide.back(v && v.here, wanted); push(); },
   map: () => { if (full.isVisible()) closeMap(); else openMap(); },
   show: () => { state.hidden = !state.hidden; showHud(); push(); },
@@ -289,7 +319,7 @@ function setKeys(on) {
 const tryKeys = () => { const on = keysOn; setKeys(false); setKeys(true); setKeys(on); push(); }; // finds out right away which keys another program has
 function changeKeys(next) { settings.keys = next; save(); tryKeys(); }
 
-const view = () => { const now = Date.now(); return tracker.view(now, skipped, state.me && now - state.me.at < 1500 ? state.me : null, shows); };
+const view = () => { const now = Date.now(); const h = travel && place(); return tracker.view(now, skipped, state.me && now - state.me.at < 1500 ? state.me : null, shows, h ? { reach: travel.reach(h), next: travel.next(h) } : undefined); };
 // What the panel shows about a puzzle: the small card by itself close to one, the whole solution after the key.
 function guideFor(v) {
   const g = guide.look(v && v.here, wanted, id => found.has(id)), about = (c, more) => ({ id: c.id, name: things.has(c.id) ? c.type || things.get(c.id).type : null, note: notes[c.id] || '', ...more });
@@ -297,20 +327,20 @@ function guideFor(v) {
   const noted = v && tracker.all(v.here, 30).find(n => notes[n.chest.id] && !found.has(n.chest.id) && shows(n.chest.type)); return noted ? about(noted.chest, { isOpen: false, sol: null }) : null;
 }
 // The puzzles that have no chest of their own are places on the map too.
-const places = here => (guide.sites[here.map] || []).filter(s => !things.has(s.id) && Math.hypot(s.x - here.x, s.z - here.z) < 140 && !guide.dismissed.has(s.key) && wanted(s.id, s.list[0].kind)).map(s => ({ x: s.x, y: s.y, z: s.z, id: s.key, type: s.list[0].kind === 'fog' ? 'Fog' : 'Puzzle', found: false }));
+const places = here => (guide.sites[here.map] || []).filter(s => !things.has(s.id) && reach()(s.key) && Math.hypot(s.x - here.x, s.z - here.z) < 140 && !guide.dismissed.has(s.key) && wanted(s.id, s.list[0].kind)).map(s => ({ x: s.x, y: s.y, z: s.z, id: s.key, type: s.list[0].kind === 'fog' ? 'Fog' : 'Puzzle', found: false }));
 let queued = false;
 function push() {
   if (queued) return; queued = true;
   setTimeout(() => {
-    queued = false; const now = Date.now(), v = view(); if (v) v.around = [...places(v.here), ...v.around.map(n => ({ ...n, answer: guide.withAnswer.has(n.id) }))];
+    queued = false; const now = Date.now(), v = view(), way = travel && v ? travel.told(v.here) : null; if (v) v.around = [...places(v.here), ...v.around.map(n => ({ ...n, answer: guide.withAnswer.has(n.id) }))];
     const data = {
-      ...state, website: { ...site.told(), front: site.front }, view: v && { ...v, area: { ...v.area, name: areas[v.area.id] || areas[v.here.map] || 'Unknown area' } }, ageMs: state.positionAt ? now - state.positionAt : null,
-      guide: guideFor(v), show: settings.show, noteFor: v && v.next[0] ? { id: v.next[0].chest.id, name: v.next[0].chest.type, distance: v.next[0].distance, text: notes[v.next[0].chest.id] || '' } : null,
+      ...state, way: way && { ...way, legs: way.legs.slice(0, 12), levelName: way.level && way.level !== v.area.id ? areas[way.level] : null }, route: settings.route, teleports: settings.teleports, website: { ...site.told(), front: site.front }, view: v && { ...v, area: { ...v.area, name: areas[v.area.id] || areas[v.here.map] || 'Unknown area' } }, ageMs: state.positionAt ? now - state.positionAt : null,
+      guide: guideFor(v), show: settings.show, noteFor: v && v.close ? { id: v.close.chest.id, name: v.close.chest.type, distance: v.close.distance, text: notes[v.close.chest.id] || '' } : null,
       message: message && message.until > now ? message : null, badKeys, keys: settings.keys, zoom: settings.zoom, autoGone: settings.autoGone, autoArea: settings.autoArea, update: updater && { ...updater.told(), on: settings.autoUpdate }, trustGone: tracker.canTrustGone(), recent: recent.filter(r => shows(r.type)).slice(0, 12),
       totals: ['map01', 'map02'].map(m => ({ name: areas[m], total: chests.filter(c => c.map === m && CHESTS.includes(c.type)).length, found: chests.filter(c => c.map === m && CHESTS.includes(c.type) && found.has(c.id)).length, aurylenes: shows('Aurylene') && { total: aurylenes.filter(c => c.map === m).length, found: aurylenes.filter(c => c.map === m && found.has(c.id)).length } })),
     };
     for (const w of [panel, hud]) if (w && !w.isDestroyed()) w.webContents.send('state', data);
-    if (full && !full.isDestroyed() && full.isVisible()) full.webContents.send('state', { ...data, have: [...found.keys()], notes });
+    if (full && !full.isDestroyed() && full.isVisible()) full.webContents.send('state', { ...data, way, have: [...found.keys()], notes });
   }, 40);
 }
 
@@ -335,7 +365,7 @@ app.whenReady().then(async () => {
   capture = new BrowserWindow({ show: false, webPreferences: web });
 
   ipcMain.on('look', (_e, d) => onLook(d)); ipcMain.on('map-look', (_e, d) => onMapLook(d));
-  ipcMain.on('capture-error', (_e, text) => { state.error = 'Screen capture: ' + text; push(); });
+  ipcMain.on('film', (_e, why) => onFilm(why)); ipcMain.on('capture-error', (_e, text) => { state.error = 'Screen capture: ' + text; push(); });
   ipcMain.on('picture', (_e, { name, jpg }) => {
     fs.writeFileSync(path.join(pictureDir, name + '.jpg'), Buffer.from(jpg));
     const all = fs.readdirSync(pictureDir).sort(); for (const old of all.slice(0, Math.max(0, all.length - 200))) fs.unlinkSync(path.join(pictureDir, old)); // keep the latest 200
@@ -351,6 +381,7 @@ app.whenReady().then(async () => {
   ipcMain.on('move', (_e, on) => moveHud(on));
   ipcMain.on('auto-gone', (_e, on) => { settings.autoGone = on; save(); push(); });
   ipcMain.on('auto-area', (_e, on) => { settings.autoArea = !!on; save(); push(); });
+  ipcMain.on('route', (_e, on) => setRoute(!!on)); ipcMain.on('teleports', (_e, on) => { settings.teleports = !!on; settings.locked = []; save(); push(); });
   ipcMain.on('show-kinds', (_e, change) => { for (const [k, on] of Object.entries(change)) if (k in KINDS) settings.show[k] = !!on; save(); push(); });
   ipcMain.on('note', (_e, { id, text }) => { if (!things.has(id)) return; const words = String(text).trim().slice(0, 300); if (words) notes[id] = words; else delete notes[id]; save(); push(); });
   ipcMain.on('map', () => DO.map()); ipcMain.on('map-close', () => closeMap());
@@ -365,13 +396,13 @@ app.whenReady().then(async () => {
   if (!saved.settings) { // first start: bring in the ticks made on endfieldtools.dev before this app existed
     const known = new Set(chests.map(c => c.id)); state.imported = tracker.import(older().filter(i => known.has(i)), 'site', Date.now()); note({ type: 'imported', from: 'endfieldtools.dev', count: state.imported }); save();
   }
-  reader = startReader();
+  reader = startReader(); makeTravel();
   await Promise.all([makeHud(), makeFull(), ...[[panel, 'control.html'], [capture, 'capture.html']].map(([w, f]) => w.loadFile(path.join(__dirname, f)))]);
   await mapView.webContents.loadURL('about:blank'); await listenToMap(mapView.webContents); // listen first, so nothing the page gets is missed
   mapView.webContents.loadURL(MAP_URL).catch(e => { state.error = 'SKPORT map: ' + e.message; push(); });
   site.start(); tryKeys(); setInterval(push, 1000); watchGame();
   panel.on('closed', () => app.quit());
   if (app.isPackaged && (!TEST || TEST.update)) { updater = new Updater({ version: app.getVersion(), name: app.getName(), here: path.dirname(process.execPath), data: app.getPath('userData'), fetch: (u, o) => net.fetch(u, o), on: () => settings.autoUpdate, changed: push, note, ...(TEST ? TEST.update : {}) }); updater.start(); push(); }
-  if (TEST) TEST.ready({ updater, site, bring, mapView, guide, notes, tracker, state, settings, press: DO, windows: { panel, capture, full, get hud() { return hud; } }, moveHud, found });
+  if (TEST) TEST.ready({ updater, travel, site, bring, mapView, guide, notes, tracker, state, settings, press: DO, windows: { panel, capture, full, get hud() { return hud; } }, moveHud, found });
 });
 app.on('will-quit', () => { if (updater) updater.install(); globalShortcut.unregisterAll(); if (reader) reader.stop(); });

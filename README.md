@@ -1,6 +1,6 @@
 # Endfield Chest Overlay
 
-A mini-map that sits on top of Arknights: Endfield. It shows the chests around you, whether they are above or below you, and marks them as found when you get them. Aurylenes too, if you want.
+A mini-map that sits on top of Arknights: Endfield. It plans a walk past every chest that is left in the area, shows whether they are above or below you, and marks them as found when you get them. Aurylenes too, if you want.
 
 **All map data comes from [endfieldtools.dev](https://endfieldtools.dev/interactive-map/), made by Trakan:** the chest and Aurylene positions, the puzzle answers and the map pictures. This app would not exist without that site. If you like it, please visit and support them, for example on their [Discord](https://discord.gg/sB8wp3tZ4m).
 
@@ -8,13 +8,17 @@ This is an unofficial fan project. It is not made by or connected to endfieldtoo
 
 | In the game | A puzzle solution |
 | --- | --- |
-| ![The panel with everything switched on: the mini-map, arrows for higher and lower, and two progress bars](docs/panel.png) | ![The panel showing where the three Sealing Aurylenes are](docs/solution.png) |
+| ![The panel: the mini-map with the chest route, arrows for higher and lower, and the progress bar](docs/panel.png) | ![The panel showing where the three Sealing Aurylenes are](docs/solution.png) |
 
-![The full map](docs/full-map.png)
+![The full map with the chest route through Si's Painting](docs/route.png)
+
+![The full map with a chest picked](docs/full-map.png)
 
 ## What it does
 
 - Shows 984 chests on a mini-map that follows you, with a progress bar for the area you are in.
+- Plans a route past every chest that is left in the area and leads you along it, from one to the next. When an area is done it goes on to the nearest one that is not.
+- Leaves out what you cannot walk to from where you are, such as a chest behind a mountain or across a gorge. The full map still shows everything.
 - Shows an arrow by everything that is at least 3 metres higher (↑) or lower (↓) than you, and says how many metres for the nearest one.
 - Can show 421 Aurylenes and 28 Gear Template Crates as well. Both are off at first. Switch them on in the app, under "Show on the map".
 - Marks a chest as found when you open it.
@@ -51,6 +55,13 @@ Until you have opened one chest, the app asks before it marks a chest that is al
 
 Open the map in the game and look at each area you have finished for a few seconds. The game counts what you collected at the bottom of its map. When it says all of them are collected, such as 43/43 and 107/107, the app marks the whole area. Unfinished areas are left alone, because the game does not say which ones are missing. One press of the undo key takes an area back.
 
+### The chest route
+
+The line on the mini-map is the way to walk, and the metres at the top are metres on foot. The full map shows the whole route with numbers. You do not have to follow it: pick up a chest out of order and it plans again from where you are.
+
+- Where a teleport is quicker, the panel says so and shows the point in blue. The app cannot know which teleport points you have. Press `Alt` + `/` to leave one out, and it comes back by itself once you have been there.
+- `Alt` + `\` switches the route off. Then the panel points to the closest chest on foot. You can also do this, or plan without teleport points, in the app and on the full map.
+
 ## Keys
 
 You can change all of them in the app.
@@ -59,7 +70,8 @@ You can change all of them in the app.
 | --- | --- |
 | `Alt` + `.` | Mark the nearest one as found |
 | `Alt` + `,` | Undo the last mark |
-| `Alt` + `/` | Skip this one |
+| `Alt` + `\` | Chest route on or off |
+| `Alt` + `/` | Skip this one, or a teleport point you do not have |
 | `Alt` + `]` and `Alt` + `[` | Puzzle solution: open or next step, and back |
 | `Alt` + `'` | Open or close the full map |
 | `Alt` + `;` | Hide or show the panel |
@@ -68,6 +80,7 @@ You can change all of them in the app.
 
 ## Known weak spots
 
+- The route is worked out from the map pictures, which show where the ground is but not every wall, jump, lift or zipline. Now and then the line can go through something you have to walk around, or miss a short cut. Skip a chest if you cannot get to it yet.
 - Some Aurylenes stay invisible until you use Scan, and some fly around. One of those can be marked as gone although you never got it. Undo it with `Alt` + `,` and it will not be guessed again.
 - A chest that only appears after a puzzle or a fight can be marked too early in the same way.
 - The app keeps one list of what was found. If you play on several game accounts, all of them end up in the same list.
@@ -85,7 +98,7 @@ If the app sits in a folder where it may not write, such as Program Files, it te
 
 ## Credits
 
-- **Trakan and [endfieldtools.dev](https://endfieldtools.dev/interactive-map/)**: chest and Aurylene positions, puzzle answers and map pictures. The pictures are loaded from there while you play.
+- **Trakan and [endfieldtools.dev](https://endfieldtools.dev/interactive-map/)**: chest, Aurylene and teleport positions, puzzle answers and map pictures. The pictures are loaded from there while you play, and the walking map for the route is worked out from them.
 - The live position comes from the [SKPORT map](https://game.skport.com/map/endfield).
 - Game assets © GRYPHLINE.
 

@@ -48,4 +48,21 @@ function drawRise(g, way, x, y, size, text = '') {
   if (text) { g.lineWidth = 5 * u; g.strokeText(text, 14 * u, u); g.fillText(text, 14 * u, u); }
   g.scale(u, -u * way); g.beginPath(); g.moveTo(0, 10); g.lineTo(9, 0); g.lineTo(3.6, 0); g.lineTo(3.6, -10); g.lineTo(-3.6, -10); g.lineTo(-3.6, 0); g.lineTo(-9, 0); g.closePath(); g.lineWidth = 5; g.stroke(); g.fill(); g.restore();
 }
-if (typeof module !== 'undefined') module.exports = { KINDS, CHESTS, EXTRAS, FLOOR, rise, drawIcon, drawRise };
+// A teleport point: a round blue sign. `strong` for the one to use next.
+function drawPort(g, x, y, size, strong = false) {
+  g.save(); g.translate(x, y); g.scale(size / 24, size / 24); g.lineJoin = 'round'; g.beginPath(); g.arc(0, 0, 10.5, 0, 7); g.fillStyle = '#2f7dff'; g.fill(); g.lineWidth = strong ? 4 : 2.6; g.strokeStyle = strong ? '#fff' : INK; g.stroke();
+  g.beginPath(); g.moveTo(0, -7); g.lineTo(5.5, 1.5); g.lineTo(1.8, 1.5); g.lineTo(1.8, 6.5); g.lineTo(-1.8, 6.5); g.lineTo(-1.8, 1.5); g.lineTo(-5.5, 1.5); g.closePath(); g.fillStyle = '#fff'; g.fill(); g.restore();
+}
+// A way on the ground. points: [{ x, y, gap }] on the canvas. Over what is not known to be ground it is dashed: a jump, a zipline or a lift.
+function drawWay(g, points, color, wide, edge = true) {
+  g.save(); g.lineCap = g.lineJoin = 'round';
+  for (const [style, width] of edge ? [[INK, wide + 3], [color, wide]] : [[color, wide]]) { g.strokeStyle = style; g.lineWidth = width;
+    for (let i = 1; i < points.length;) { const gap = !!points[i].gap; g.setLineDash(gap ? [wide * 1.6, wide * 2.4] : []); g.beginPath(); g.moveTo(points[i - 1].x, points[i - 1].y); while (i < points.length && !!points[i].gap === gap) { g.lineTo(points[i].x, points[i].y); i++; } g.stroke(); } }
+  g.restore();
+}
+// The rest of a way for somebody who already walked a part of it: from `me` to the closest place on it, then on.
+function restOf(path, me) {
+  let best = { d: Infinity }; for (let i = 1; i < path.length; i++) { const a = path[i - 1], b = path[i], dx = b.x - a.x, dz = b.z - a.z, n = dx * dx + dz * dz, k = n ? Math.max(0, Math.min(1, ((me.x - a.x) * dx + (me.z - a.z) * dz) / n)) : 0, d = Math.hypot(a.x + k * dx - me.x, a.z + k * dz - me.z); if (d < best.d) best = { d, i }; }
+  return [{ x: me.x, z: me.z, gap: false }, ...(best.i ? path.slice(best.i) : path.slice(-1))];
+}
+if (typeof module !== 'undefined') module.exports = { KINDS, CHESTS, EXTRAS, FLOOR, rise, restOf, drawIcon, drawRise, drawPort, drawWay };

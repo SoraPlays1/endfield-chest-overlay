@@ -18,6 +18,8 @@ module.exports = {
     out.mapPicture = await js(t.windows.hud, `fetch('tile://map01/' + Object.keys(tiles.map01.cells)[0].replace(',', '/')).then(r => r.ok)`);
     out.skport = await until(() => /game\.skport\.com/.test(t.mapView.webContents.getURL()) && !t.mapView.webContents.isLoadingMainFrame(), 20000);
     out.website = await until(() => t.site.look && /endfieldtools\.dev/.test(t.site.view.webContents.getURL()) && !t.site.offline && !t.site.view.webContents.isLoadingMainFrame(), 20000);
+    const L = 'map02_lv010', all = require('./data/chests.json').filter(c => c.level === L).map(c => c.id); // the route planner runs in a thread of its own: does that start here too?
+    const plan = await Promise.race([t.travel.ask('plan', { map: 'map02', level: L, x: 917, y: 284, z: 1166 }, all, { teleports: true, locked: [] }), wait(15000)]); out.route = !!plan && !plan.error && plan.legs.length === all.length && plan.legs.every(l => l.path.length > 1); if (!out.route) out.routeError = plan ? plan.error || 'not every chest' : 'no answer';
     out.marks = t.found.size; out.error = t.state.error; out.saved = fs.existsSync(path.join(home, 'progress/found.json'));
     fs.writeFileSync(path.join(home, 'check.json'), JSON.stringify(out, null, 1)); t.windows.panel.close();
   },

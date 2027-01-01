@@ -12,6 +12,7 @@
 !/data/
 /data/*
 !/data/*.json
+!/data/ground.bin
 !/docs/
 !/tools/
 !/test/
@@ -21,6 +22,7 @@
 !/test/sync.test.js
 !/test/update.test.js
 !/test/counter.test.js
+!/test/route.test.js
 !/test/simulate.js
 !/test/pictures.js
 !/test/website.js
